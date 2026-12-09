@@ -88,6 +88,7 @@ export function renderChatView(opts = {}) {
             id="freeChatInput"
             class="composer-input"
             rows="1"
+            enterkeyhint="enter"
             name="message"
             data-draft-key="chat-${esc(chat.id)}"
             placeholder="Сообщение на английском…"

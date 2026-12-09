@@ -68,6 +68,8 @@ export function renderLessonView(opts = {}) {
           <form id="step1Form" class="col gap-2">
             <textarea
               class="field"
+              rows="1"
+              enterkeyhint="enter"
               name="answer"
               data-draft-key="step1-${unitId}"
               placeholder="Переведи на английский, как чувствуешь…"
@@ -168,6 +170,8 @@ export function renderLessonView(opts = {}) {
           <form id="step3Form" class="col gap-2">
             <textarea
               class="field"
+              rows="1"
+              enterkeyhint="enter"
               name="answer"
               data-draft-key="step3-${unitId}-${idx}"
               placeholder="Напиши перевод на английском…"
@@ -286,6 +290,7 @@ export function renderLessonView(opts = {}) {
             id="unitChatInput"
             class="composer-input"
             rows="1"
+            enterkeyhint="enter"
             name="message"
             data-draft-key="unit-${unitId}"
             placeholder="Напиши ответ на английском…"

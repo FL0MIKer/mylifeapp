@@ -115,7 +115,7 @@ export function renderDiagnosticView(opts = {}) {
           «${esc(item.ru)}»
         </div>
         <form id="diagForm" class="col gap-2">
-          <textarea class="field" name="answer" data-draft-key="diag-${sess.idx}" placeholder="Напиши перевод на английском…" ${state.busy ? 'disabled' : ''}></textarea>
+          <textarea class="field" rows="1" enterkeyhint="enter" name="answer" data-draft-key="diag-${sess.idx}" placeholder="Напиши перевод на английском…" ${state.busy ? 'disabled' : ''}></textarea>
           <div class="row gap-2">
             <button type="button" class="btn-secondary" data-action="diag-skip" ${state.busy ? 'disabled' : ''}>Не знаю</button>
             <button type="submit" class="btn-primary" style="flex:1;" ${state.busy ? 'disabled' : ''}>
@@ -196,7 +196,7 @@ export function renderDrillView(opts = {}) {
           «${esc(item.ru)}»
         </div>
         <form id="drillForm" class="col gap-2">
-          <textarea class="field" name="answer" data-draft-key="drill-${sess.idx}" placeholder="Напиши перевод…" ${state.busy ? 'disabled' : ''}>${esc(latest?.answer || '')}</textarea>
+          <textarea class="field" rows="1" enterkeyhint="enter" name="answer" data-draft-key="drill-${sess.idx}" placeholder="Напиши перевод…" ${state.busy ? 'disabled' : ''}>${esc(latest?.answer || '')}</textarea>
           <button type="submit" class="btn-primary w-full" ${state.busy ? 'disabled' : ''}>
             ${state.busy ? 'Проверяю…' : 'Проверить'}
           </button>

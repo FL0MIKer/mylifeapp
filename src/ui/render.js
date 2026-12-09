@@ -70,6 +70,25 @@ let seenAskCount = 0;
 let pendingCloseTimer = null;
 let pendingCloseFlush = null;
 
+function autoSizeTextarea(el) {
+  if (!el || el.tagName !== 'TEXTAREA') return;
+  if (!el.value) {
+    el.style.height = '';
+    el.style.overflowY = 'hidden';
+    return;
+  }
+  const maxH = el.classList.contains('composer-input') ? 144 : 220;
+  el.style.overflowY = 'hidden';
+  el.style.height = 'auto';
+  if (el.scrollHeight > 0) {
+    const borderY = Math.max(0, el.offsetHeight - el.clientHeight);
+    const totalH = el.scrollHeight + borderY;
+    const h = Math.min(totalH, maxH);
+    el.style.height = `${h}px`;
+    el.style.overflowY = totalH > maxH ? 'auto' : 'hidden';
+  }
+}
+
 function flushPendingSheetClose() {
   if (pendingCloseTimer) {
     clearTimeout(pendingCloseTimer);
@@ -283,7 +302,17 @@ function renderAskSheet(skipAnim = false) {
         </div>
 
         <form id="askForm" class="composer-box" style="padding:5px 7px 5px 13px;">
-          <input id="askInput" class="composer-input" name="question" placeholder="Спроси по грамматике или слову…" autocomplete="off" ${state.askBusy ? 'disabled' : ''} />
+          <textarea
+            id="askInput"
+            class="composer-input"
+            rows="1"
+            enterkeyhint="enter"
+            name="question"
+            data-draft-key="ask-quick"
+            placeholder="Спроси по грамматике или слову…"
+            autocomplete="off"
+            ${state.askBusy ? 'disabled' : ''}
+          ></textarea>
           <button type="submit" class="btn-primary send-btn" ${state.askBusy ? 'disabled' : ''}>↑</button>
         </form>
       </div>
@@ -476,13 +505,14 @@ export function renderApp() {
   wasAskOpen = Boolean(state.askOpen);
   wasNewChatOpen = Boolean(newChatModalOpen);
 
-  // Restore unsent drafts cleanly for matching data-draft-key elements
+  // Restore unsent drafts cleanly for matching data-draft-key elements & auto-size all textareas
   root.querySelectorAll('textarea[data-draft-key]').forEach((ta) => {
     const key = ta.dataset.draftKey;
     if (chatDrafts[key] && !ta.value) {
       ta.value = chatDrafts[key];
     }
   });
+  root.querySelectorAll('textarea').forEach(autoSizeTextarea);
 
   // Restore search focus
   if (wasSearchFocused) {
@@ -555,7 +585,10 @@ export function bindEvents() {
         if (q.endsWith(' ')) {
           if (input) {
             input.value = q;
+            autoSizeTextarea(input);
             input.focus();
+            const len = input.value.length;
+            input.setSelectionRange?.(len, len);
           }
         } else {
           await handleAskSubmit(q);
@@ -1014,15 +1047,16 @@ export function bindEvents() {
   root.addEventListener('click', handleActionClick);
   dockRoot?.addEventListener('click', handleActionClick);
 
-  // Inputs (Search, API Keys, Chat Auto-Grow)
+  // Inputs (Search, API Keys, Telegram-style Auto-Grow for all textareas)
   root.addEventListener('input', async (e) => {
     const el = e.target;
-    if (el.id === 'unitChatInput' || el.id === 'freeChatInput') {
-      el.style.height = 'auto';
-      el.style.height = `${Math.min(el.scrollHeight, 110)}px`;
-      const chatScroll = document.getElementById('chatScroll');
-      if (chatScroll && (chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight) < 80) {
-        chatScroll.scrollTop = chatScroll.scrollHeight;
+    if (el.tagName === 'TEXTAREA') {
+      autoSizeTextarea(el);
+      if (el.id === 'unitChatInput' || el.id === 'freeChatInput') {
+        const chatScroll = document.getElementById('chatScroll');
+        if (chatScroll && (chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight) < 80) {
+          chatScroll.scrollTop = chatScroll.scrollHeight;
+        }
       }
       return;
     }
@@ -1100,14 +1134,6 @@ export function bindEvents() {
         if (popCount > 0) popHistorySilently(popCount);
         notify();
       });
-    }
-  });
-
-  // Enter-to-send for chat textareas
-  root.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && (e.target.id === 'unitChatInput' || e.target.id === 'freeChatInput')) {
-      e.preventDefault();
-      e.target.closest('form')?.requestSubmit();
     }
   });
 
@@ -1225,7 +1251,7 @@ export function bindEvents() {
         // Clear input immediately on send & show optimistic user bubble right away
         if (input) {
           input.value = '';
-          input.style.height = '';
+          autoSizeTextarea(input);
         }
         chatDrafts[feedKey] = '';
         state.pendingChatMsg = { key: feedKey, id: `pend-${Date.now()}`, role: 'user', text };
@@ -1288,7 +1314,7 @@ export function bindEvents() {
         // Clear input immediately on send & show optimistic user bubble right away
         if (input) {
           input.value = '';
-          input.style.height = '';
+          autoSizeTextarea(input);
         }
         chatDrafts[feedKey] = '';
         state.pendingChatMsg = { key: feedKey, id: `fpend-${Date.now()}`, role: 'user', text };
@@ -1335,10 +1361,14 @@ export function bindEvents() {
       }
 
       if (formId === 'askForm') {
-        const input = form.querySelector('input');
+        const input = form.querySelector('textarea, input');
         const q = (input?.value || '').trim();
         if (!q || state.askBusy) return;
-        if (input) input.value = '';
+        if (input) {
+          input.value = '';
+          autoSizeTextarea(input);
+        }
+        chatDrafts['ask-quick'] = '';
         await handleAskSubmit(q);
         return;
       }

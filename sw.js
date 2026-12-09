@@ -1,4 +1,4 @@
-const CACHE_NAME = 'prism-v15';
+const CACHE_NAME = 'prism-v16';
 
 const APP_SHELL = [
   './',
