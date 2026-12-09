@@ -17,6 +17,18 @@ export const DEFAULT_MODELS = [
 
 export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
 
+export function normalizeLevelCode(val, fallback = 'A2−') {
+  const s = String(val || '').trim();
+  if (!s) return fallback;
+  const m = s.match(/\b([ABC][12])\s*([+\-−])?/i);
+  if (m) {
+    const base = m[1].toUpperCase();
+    const sign = m[2] === '-' ? '−' : (m[2] || '');
+    return `${base}${sign}`;
+  }
+  return fallback;
+}
+
 export function todayKey(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -160,9 +172,19 @@ export async function initStore() {
         : DEFAULT_PROXY_URL,
       learnerProfile: {
         ...structuredClone(DEFAULT_META.learnerProfile),
-        ...(savedMeta.learnerProfile || {})
+        ...(savedMeta.learnerProfile || {}),
+        overallLevel: normalizeLevelCode(savedMeta.learnerProfile?.overallLevel, DEFAULT_META.learnerProfile.overallLevel),
+        grammarLevel: normalizeLevelCode(savedMeta.learnerProfile?.grammarLevel, DEFAULT_META.learnerProfile.grammarLevel),
+        vocabLevel: normalizeLevelCode(savedMeta.learnerProfile?.vocabLevel, DEFAULT_META.learnerProfile.vocabLevel)
       }
     };
+    if (
+      savedMeta.learnerProfile?.grammarLevel !== state.meta.learnerProfile.grammarLevel ||
+      savedMeta.learnerProfile?.vocabLevel !== state.meta.learnerProfile.vocabLevel ||
+      savedMeta.learnerProfile?.overallLevel !== state.meta.learnerProfile.overallLevel
+    ) {
+      await idbSet('meta', 'main', state.meta);
+    }
   } else {
     await idbSet('meta', 'main', state.meta);
   }
@@ -245,11 +267,15 @@ export async function saveDrillSession(sess) {
 }
 
 export async function updateLearnerProfile(patch) {
-  state.meta.learnerProfile = {
+  const next = {
     ...state.meta.learnerProfile,
     ...patch,
     updatedAt: new Date().toISOString()
   };
+  next.overallLevel = normalizeLevelCode(next.overallLevel, state.meta.learnerProfile.overallLevel);
+  next.grammarLevel = normalizeLevelCode(next.grammarLevel, state.meta.learnerProfile.grammarLevel);
+  next.vocabLevel = normalizeLevelCode(next.vocabLevel, state.meta.learnerProfile.vocabLevel);
+  state.meta.learnerProfile = next;
   await idbSet('meta', 'main', state.meta);
   notify();
 }

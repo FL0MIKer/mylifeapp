@@ -29,6 +29,33 @@ export const CURATED_UNITS = {
     }
   },
 
+  2: {
+    checkPromptRu: 'Ты сейчас в кампусе или ещё дома?',
+    essence: 'В вопросах с am / is / are глагол просто выносится вперёд. Главное — НЕ использовать Are/Is с глаголами действия (know, go, like).',
+    formula: '(Wh-слово) + Am / Is / Are + Подлежащее + ...? (БЕЗ глагола действия!)',
+    contrast: {
+      bad: 'Are you know what is next a class? / Are your friends on workout?',
+      good: 'Is the next class physics? / Are your friends at the gym today?',
+      why: 'С know нужен Do (Do you know?), а для «на тренировке» говорят at the gym / at training (не on workout).'
+    },
+    points: [
+      'Если в вопросе есть действие (know, work, go) — это Do/Does (Unit 7), а не Are.',
+      'В коротких положительных ответах сокращать нельзя: Yes, I am / Yes, he is (не Yes, I’m).'
+    ],
+    warmups: [
+      'Сколько стоит этот абонемент в зал?',
+      'Твой друг сейчас в зале или дома?',
+      'Следующая пара — физика или математика?'
+    ],
+    dialogue: {
+      scenario: 'Уточняешь у одногруппника перед парой расписание, аудиторию и планы на вечер.',
+      openingLine: "Hey! Are you ready for the physics class, or are you still half asleep?",
+      goalLabel: 'Задавать чистые вопросы с am / is / are (без Are you know)',
+      grammarFocus: 'am/is/are questions vs avoiding Are + action verb',
+      targetCount: 3
+    }
+  },
+
   3: {
     checkPromptRu: 'Сейчас еду в метро на математику, скоро буду.',
     essence: 'Present Continuous описывает то, что происходит прямо в момент речи или в текущий временный период.',
@@ -83,6 +110,60 @@ export const CURATED_UNITS = {
     }
   },
 
+  6: {
+    checkPromptRu: 'Мой друг обычно не пьёт кофе по утрам и не ходит в зал по понедельникам.',
+    essence: 'Отрицание в Present Simple строится строго через don’t / doesn’t + ЧИСТЫЙ глагол (V1). После don’t/doesn’t НИКОГДА не ставится to и нет окончания -s.',
+    formula: "I/you/we/they + don't + V1 · he/she/it + doesn't + V1 (БЕЗ to и БЕЗ -s!)",
+    contrast: {
+      bad: "I don't to go to the gym on Mondays. / He doesn't drinks coffee.",
+      good: "I don't go to the gym on Mondays. / He doesn't drink coffee.",
+      why: 'После don’t и doesn’t идёт голый глагол в первой форме: без частицы to и без -s.'
+    },
+    points: [
+      '«Ходить в зал» — всегда go to the gym (НЕ visit to the workout).',
+      '«Утром / днём / вечером» — in the morning / in the afternoon / in the evening (предлог in, не to).'
+    ],
+    warmups: [
+      'Я обычно не пью кофе вечером.',
+      'Она не живёт рядом с университетом.',
+      'Он не ходит в зал, когда у него много пар.'
+    ],
+    dialogue: {
+      scenario: 'Обсуждаете привычки, что ты и твои друзья обычно НЕ делаете в учебные дни.',
+      openingLine: "I drink way too much coffee before morning lectures. What about you — are there things you never do on weekdays?",
+      goalLabel: 'Чистые отрицания don’t / doesn’t + V1 без лишнего to',
+      grammarFocus: 'Present Simple negatives (don’t / doesn’t + bare infinitive, no extra to)',
+      targetCount: 3
+    }
+  },
+
+  7: {
+    checkPromptRu: 'Ты знаешь, какая у нас следующая пара, и во сколько она начинается?',
+    essence: 'Главный переключатель английского: если в вопросе есть действие (know, go, study, play) — начинай с Do / Does, а НЕ с Are / Is.',
+    formula: '(Wh-слово) + Do / Does + Подлежащее + V1? (БЕЗ to и БЕЗ -s!)',
+    contrast: {
+      bad: 'Are you know what is my next a class?',
+      good: 'Do you know what our next class is?',
+      why: 'know — глагол действия, поэтому вопрос требует Do (не Are). А после my/our артикль a не ставится.'
+    },
+    points: [
+      'Проверяй себя за секунду: есть действие → Do/Does; нет действия (кто/какой/где) → Am/Is/Are.',
+      'С he/she/it ставим Does, а глагол остаётся чистым: Does she have classes tomorrow?'
+    ],
+    warmups: [
+      'Ты знаешь, в какой аудитории у нас физика?',
+      'Твой друг ходит в тот же зал?',
+      'Во сколько ты обычно освобождаешься после пар?'
+    ],
+    dialogue: {
+      scenario: 'Расспрашиваешь нового знакомого из другой группы про его график, зал и учёбу.',
+      openingLine: "Hey, I'm in group 1 — ask me anything about our schedule or professors if you want, I'll ask about yours too.",
+      goalLabel: 'Задавать вопросы с Do / Does (не путая с Are)',
+      grammarFocus: 'Present Simple questions with Do / Does vs Am / Is / Are',
+      targetCount: 3
+    }
+  },
+
   8: {
     checkPromptRu: 'Обычно я езжу на метро, но сегодня иду пешком.',
     essence: 'Главный контраст настоящего времени: постоянная привычка (Simple) против того, что происходит именно сегодня/сейчас (Continuous).',
@@ -111,17 +192,17 @@ export const CURATED_UNITS = {
   },
 
   11: {
-    checkPromptRu: 'Вчера мы писали контрольную по физике, и я немного ошибся в последней задаче.',
-    essence: 'Past Simple — для завершённых событий в конкретный момент прошлого (yesterday, last week, two days ago).',
-    formula: 'V-ed / V2 · didn’t + V1 · Did + S + V1?',
+    checkPromptRu: 'Вчера я не пошёл в зал, потому что было много пар.',
+    essence: 'Past Simple — для завершённых событий в прошлом (yesterday, last week). После didn’t и Did глагол всегда чистый V1 — без -ed и БЕЗ частицы to.',
+    formula: 'V-ed / V2 · didn’t + V1 (БЕЗ to!) · Did + S + V1?',
     contrast: {
-      bad: "Yesterday I didn't went to the gym because I was tired.",
-      good: "Yesterday I didn't go to the gym because I was tired.",
-      why: 'После didn’t и Did глагол возвращается в первую форму (go, не went).'
+      bad: "Yesterday I didn't to go / didn't visit to the gym, because it was a lot of classes.",
+      good: "Yesterday I didn't go to the gym because there were a lot of classes.",
+      why: 'После didn’t идёт голый глагол go (без to и без visit to), а «было много пар» — there were a lot of classes.'
     },
     points: [
-      'Если в фразе названо законченное прошлое время (yesterday, in 2024, last Friday) — почти всегда Past Simple.',
-      'С глаголом to be (was/were) не используется did: Were you at uni yesterday?'
+      'Запомни связку на автомате: go to the gym (куда) / at the gym (где). Слово visit используется без to (visit Moscow).',
+      'Если в фразе названо законченное прошлое (yesterday, last Friday) — почти всегда Past Simple.'
     ],
     warmups: [
       'На прошлой неделе мы сдавали первую лабораторную по химии.',
@@ -300,17 +381,17 @@ export const CURATED_UNITS = {
   },
 
   26: {
-    checkPromptRu: 'После пар я собираюсь зайти в зал, а вечером разберусь с информатикой.',
-    essence: 'be going to — для уже принятых решений и планов на ближайшее будущее (в отличие от спонтанного will).',
-    formula: 'am / is / are + going to + V1',
+    checkPromptRu: 'После пар я собираюсь пойти в зал, а вечером разберусь с информатикой.',
+    essence: 'be going to — для уже принятых планов на ближайшее будущее. Главная ловушка — нельзя забывать am / is / are перед going to!',
+    formula: "I'm / he's / we're + going to + V1 (НЕ I going to!)",
     contrast: {
-      bad: 'After classes I will go to the gym (если ты уже давно это решил).',
-      good: "After classes I'm going to go to the gym.",
-      why: 'Заранее обдуманное намерение звучит естественнее через going to (или Present Continuous).'
+      bad: 'I going to visit to the workout after classes.',
+      good: "I'm going to go to the gym after classes.",
+      why: 'Перед going to всегда нужен am/is/are (I’m going to), а «пойти на тренировку» — go to the gym (или work out).'
     },
     points: [
-      'will оставляй для решений, принятых прямо в момент разговора («Ладно, я помогу» → I’ll help).',
-      'Также going to используется, когда по признакам очевидно, что сейчас случится (It’s going to rain).'
+      'will оставляй для спонтанных решений прямо в момент речи («Ладно, напишу» → I’ll text you).',
+      'Можно говорить короче: I’m going to work out after classes (work out — глагол «тренироваться»).'
     ],
     warmups: [
       'На выходных я собираюсь хорошо выспаться и доделать графику.',
@@ -353,6 +434,33 @@ export const CURATED_UNITS = {
     }
   },
 
+  30: {
+    checkPromptRu: 'Я забыл пропуск дома и сейчас не могу зайти в корпус.',
+    essence: 'После can / can’t / could ВСЕГДА стоит чистый глагол (V1) — без окончания -ing, без -s и без частицы to.',
+    formula: "can / can't / could / couldn't + V1 (БЕЗ -ing и БЕЗ to!)",
+    contrast: {
+      bad: "I can't visiting now. / Can you to help me?",
+      good: "I can't get in right now. / Can you help me?",
+      why: 'Модальные глаголы не терпят -ing и to после себя: только чистая базовая форма (get in, go, help, tell).'
+    },
+    points: [
+      '«Расскажи о себе» = Can you tell me about yourself? (с me about).',
+      'В прошлом используй could / couldn’t: Yesterday I couldn’t go to the gym.'
+    ],
+    warmups: [
+      'Я не могу найти свой пропуск, ты можешь подождать меня у входа?',
+      'Вчера я не смог пойти на тренировку из-за пар.',
+      'Можешь рассказать мне немного о себе?'
+    ],
+    dialogue: {
+      scenario: 'Выручаете друг друга с одногруппником в мелких накладках перед парой.',
+      openingLine: "Hey, I'm running late — can you save me a seat in the lecture hall?",
+      goalLabel: 'Чисто использовать can / can’t / could + V1 без -ing',
+      grammarFocus: 'can / can’t / could / couldn’t + bare infinitive (no -ing, no to)',
+      targetCount: 3
+    }
+  },
+
   31: {
     checkPromptRu: 'Тебе не обязательно приходить к девяти, первая пара отменилась.',
     essence: 'Критическая разница: mustn’t = «строго запрещено», а «не нужно / не обязательно» — это don’t have to / don’t need to.',
@@ -380,6 +488,33 @@ export const CURATED_UNITS = {
     }
   },
 
+  38: {
+    checkPromptRu: 'Вчера в универе было много пар, а в зале почти не было людей.',
+    essence: 'Когда говорим, что где-то что-то БЫЛО или ЕСТЬ (наличие), в английском НЕ говорят «it was a lot of...» — нужна конструкция there was / there were.',
+    formula: 'there was + ед.ч. · there were + мн.ч. · Was/Were there...?',
+    contrast: {
+      bad: 'Yesterday it was a lot of classes at university.',
+      good: 'Yesterday there were a lot of classes at university.',
+      why: 'Для факта наличия («было много пар / было мало времени») всегда используется there was (ед.ч.) или there were (мн.ч.).'
+    },
+    points: [
+      'Множественное число (classes, people, problems) → строго there were.',
+      'Неисчисляемое или одно (a problem, a lot of work, no time) → there was.'
+    ],
+    warmups: [
+      'На лекции было очень много студентов.',
+      'Вчера не было времени зайти в зал.',
+      'На контрольной были сложные задачи?'
+    ],
+    dialogue: {
+      scenario: 'Делишься впечатлениями о вчерашнем учебном дне и походе в зал.',
+      openingLine: 'How was campus yesterday? Was it crowded, or was it a quiet day?',
+      goalLabel: 'Использовать there was / there were вместо it was',
+      grammarFocus: 'there was / there were (positive, negative, questions) vs it was',
+      targetCount: 3
+    }
+  },
+
   65: {
     checkPromptRu: 'Он отличный преподаватель и объясняет всё понятно.',
     essence: 'В английском исчисляемое существительное в единственном числе почти никогда не ходит «голым» — перед ним нужен a/an (или my/this/the).',
@@ -391,7 +526,7 @@ export const CURATED_UNITS = {
     },
     points: [
       'Выбор a/an зависит от ЗВУКА, а не буквы: a university [ju:], an hour [aʊə].',
-      'Перед множественным числом и неисчисляемыми (advice, information, work) a/an не ставится.'
+      'После my / your / his / this артикль a НИКОГДА не ставится: my next class (не my next a class!).'
     ],
     warmups: [
       'Мне нужен новый рюкзак для ноутбука.',

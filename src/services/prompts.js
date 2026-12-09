@@ -3,19 +3,48 @@ import { state } from '../state/store.js';
 
 function profileContext() {
   const p = state.meta.learnerProfile;
+  const allProg = Object.values(state.unitProgress || {});
+  const mastered = allProg
+    .filter((u) => u.status === 'mastered')
+    .map((u) => u.unitId)
+    .sort((a, b) => a - b);
+  const review = allProg
+    .filter((u) => u.status === 'review')
+    .map((u) => u.unitId)
+    .sort((a, b) => a - b)
+    .slice(0, 12);
+
   const errs = (p.recurringErrors || [])
-    .slice(0, 8)
+    .slice(0, 10)
     .map((e) => `- ${e.tag} (×${e.count})${e.lastExample ? `: "${e.lastExample}" -> "${e.better}"` : ''}`)
     .join('\n');
 
+  // Recent summaries across lessons & free chats so every AI screen shares one continuous memory
+  const recentSummaries = [
+    ...allProg
+      .filter((u) => u.summary?.summaryRu)
+      .map((u) => ({ ts: u.updatedAt || 0, text: `Unit ${u.unitId}: ${u.summary.summaryRu}` })),
+    ...Object.values(state.freeChats || {})
+      .filter((c) => c.lastSummary?.summaryRu)
+      .map((c) => ({ ts: c.updatedAt || 0, text: `Чат "${c.title}": ${c.lastSummary.summaryRu}` }))
+  ]
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 3)
+    .map((x) => `- ${x.text}`)
+    .join('\n');
+
   return [
-    'ПРОФИЛЬ УЧЕНИКА:',
-    `- Возраст/контекст: 18 лет, студент 1-го курса технического вуза (МИСИС), ходит в зал, общительный.`,
-    `- Оценочный уровень: общий ${p.overallLevel}, грамматика ${p.grammarLevel}, словарь ${p.vocabLevel}.`,
-    `- Главная цель: серьёзное, последовательное закрытие пробелов в грамматике (Красный Мёрфи) и выход в естественную живую речь. БЕЗ геймификации, БЕЗ мемов, БЕЗ наигранного кринжа и похвал ради похвал.`,
-    errs ? `- Частые реальные ошибки:\n${errs}` : '- Частые ошибки пока собираются.'
-  ].join('\n');
+    'ЕДИНЫЙ ПРОФИЛЬ И ПАМЯТЬ УЧЕНИКА:',
+    '- Имя/контекст: Миша, 18 лет, студент 1-го курса технического вуза (МИСИС), ходит в зал, общительный.',
+    `- Текущий уровень: общий ${p.overallLevel}, грамматика ${p.grammarLevel}, словарь ${p.vocabLevel}.`,
+    `- Прогресс по Красному Мёрфи: усвоено [${mastered.join(', ') || 'пока нет'}]; на повторе [${review.join(', ') || 'нет'}].`,
+    '- Главная цель: системное закрытие реальных пробелов в грамматике (Красный Мёрфи) и выход в естественную живую речь. БЕЗ геймификации, БЕЗ мемов, БЕЗ наигранного кринжа и похвал ради похвал.',
+    errs ? `- Реальные частые ошибки ученика (учитывай и мягко отрабатывай):\n${errs}` : '- Частые ошибки пока собираются.',
+    recentSummaries ? `- Недавние итоги занятий:\n${recentSummaries}` : ''
+  ].filter(Boolean).join('\n');
 }
+
+const CEFR_RULE = 'СТРОГО краткий код CEFR (2–3 символа: A1, A1+, A2-, A2, A2+, B1-, B1, B1+, B2) — НИКОГДА не пиши туда предложение!';
 
 // Шаг 1: проверка попытки до изучения правила
 export async function evaluateStep1Check(unitMeta, unitContent, userAnswer) {
@@ -45,6 +74,7 @@ ${profileContext()}
 // Шаг 3: проверка фразы в активном прогреве (перевод с нуля)
 export async function evaluateWarmupAnswer(unitMeta, russianPrompt, userAnswer) {
   const systemInstruction = `Ты преподаватель английского. Оцени перевод ученика на теме Unit ${unitMeta.id} (${unitMeta.title}).
+${profileContext()}
 Не придирайся к мелким опечаткам или синонимам, если грамматика и смысл естественные.
 Верни строго JSON:
 {
@@ -55,7 +85,7 @@ export async function evaluateWarmupAnswer(unitMeta, russianPrompt, userAnswer) 
     "original": "ошибочный фрагмент",
     "better": "как правильно",
     "explanationRu": "почему (1 предложение)",
-    "errorTag": "краткое название системной ошибки на русском",
+    "errorTag": "краткое название системной ошибки СТРОГО НА РУССКОМ",
     "relatedUnit": ${unitMeta.id}
   }
 }`;
@@ -125,14 +155,15 @@ ${profileContext()}
 // Итог диалога юнита
 export async function summarizeUnitDialogue(unitMeta, history) {
   const systemInstruction = `Ты преподаватель английского. Подведи краткий честный итог диалога ученика по Unit ${unitMeta.id} (${unitMeta.title}).
+${profileContext()}
 Без воды и наигранных похвал.
 Верни строго JSON:
 {
   "verdict": "mastered" или "review",
   "summaryRu": "2–3 коротких предложения по делу: как применил правило и что подтянуть",
-  "grammarLevel": "актуальная оценка грамматики, напр. A2",
-  "vocabLevel": "актуальная оценка словаря, напр. B1-",
-  "overallLevel": "общий уровень, напр. A2"
+  "grammarLevel": "${CEFR_RULE}",
+  "vocabLevel": "${CEFR_RULE}",
+  "overallLevel": "${CEFR_RULE}"
 }`;
 
   const transcript = history
@@ -196,18 +227,19 @@ ${profileContext()}
 // Разбор ветки свободного чата
 export async function summarizeFreeChat(chat) {
   const systemInstruction = `Ты преподаватель английского. Сделай короткий честный разбор переписки ученика на русском.
+${profileContext()}
 Верни строго JSON:
 {
   "summaryRu": "2–3 предложения по сути: сильные стороны и главные пробелы",
-  "grammarLevel": "актуальная оценка грамматики",
-  "vocabLevel": "актуальная оценка словаря",
-  "overallLevel": "общий уровень",
+  "grammarLevel": "${CEFR_RULE}",
+  "vocabLevel": "${CEFR_RULE}",
+  "overallLevel": "${CEFR_RULE}",
   "topErrors": [
     {
       "original": "фрагмент ученика",
       "better": "исправленный вариант",
       "explanationRu": "коротко почему",
-      "errorTag": "тег ошибки",
+      "errorTag": "краткий тег ошибки СТРОГО НА РУССКОМ",
       "relatedUnit": 15
     }
   ]
@@ -229,8 +261,9 @@ export async function summarizeFreeChat(chat) {
 
 // Контекстная стеклянная кнопка "?" (шторка быстрого вопроса)
 export async function askQuickQuestion(question, contextInfo, history = []) {
-  const systemInstruction = `Ты лаконичный, умный помощник по английскому языку.
-Отвечай на русском максимально кратко, ясно и практично (2–5 предложений максимум, с 1–2 живыми примерами на английском). Без вступлений и лишней вежливости.
+  const systemInstruction = `Ты лаконичный, умный личный репетитор по английскому языку.
+${profileContext()}
+Отвечай на русском максимально кратко, ясно и практично (2–5 предложений максимум, с 1–2 живыми примерами на английском). Без вступлений и лишней вежливости. Учитывай профиль и частые ошибки ученика, если это помогает объяснить точнее.
 Текущий экран: ${contextInfo}`;
 
   const contents = [
@@ -252,7 +285,8 @@ export async function askQuickQuestion(question, contextInfo, history = []) {
 
 // Генерация недостающего юнита из 115 тем Красного Мёрфи на лету (кэшируется в IndexedDB)
 export async function generateUnitOnDemand(unitMeta) {
-  const systemInstruction = `Ты методист английского языка. Создай компактный, качественный урок по теме Unit ${unitMeta.id} Красного Мёрфи (${unitMeta.title} — ${unitMeta.ru}) для 18-летнего студента.
+  const systemInstruction = `Ты методист английского языка. Создай компактный, качественный урок по теме Unit ${unitMeta.id} Красного Мёрфи (${unitMeta.title} — ${unitMeta.ru}) с учётом профиля и реальных ошибок ученика.
+${profileContext()}
 Без копирования текстов учебника — только оригинальные современные жизненные примеры (учёба, город, спорт, общение). Без воды и без кринжа.
 Верни строго JSON:
 {
@@ -300,11 +334,12 @@ export const DIAGNOSTIC_PROMPTS = [
 
 export async function evaluateDiagnosticBatch(answers) {
   const systemInstruction = `Ты преподаватель английского. Проанализируй 10 живых переводов ученика (диагностика по Красному Мёрфи).
+${profileContext()}
 Верни строго JSON:
 {
-  "overallLevel": "A1+ / A2- / A2 / A2+ / B1-",
-  "grammarLevel": "оценка грамматики",
-  "vocabLevel": "оценка словарного запаса",
+  "overallLevel": "${CEFR_RULE}",
+  "grammarLevel": "${CEFR_RULE}",
+  "vocabLevel": "${CEFR_RULE}",
   "summaryRu": "2–3 коротких честных предложения по итогам",
   "weakUnits": [номера юнитов Красного Мёрфи где реальные ошибки, отсортированные по важности],
   "strongUnits": [номера юнитов которые ученик написал уверенно и чисто],
@@ -313,7 +348,7 @@ export async function evaluateDiagnosticBatch(answers) {
       "original": "фрагмент ученика",
       "better": "как правильно",
       "explanationRu": "коротко почему",
-      "errorTag": "тег системной ошибки",
+      "errorTag": "краткий тег системной ошибки СТРОГО НА РУССКОМ",
       "relatedUnit": 15
     }
   ]
@@ -335,6 +370,7 @@ export async function evaluateDiagnosticBatch(answers) {
 // Генерация 5 фраз для режима «Отработать пробелы» строго по реальным ошибкам ученика
 export async function generateErrorDrillPrompts(recurringErrors) {
   const systemInstruction = `Ты преподаватель английского. Составь 5 коротких естественных фраз на русском для перевода на английский — строго чтобы отработать реальные ошибки ученика ниже.
+${profileContext()}
 Без канцелярита, жизненные ситуации студента (учёба, дорога, зал, планы).
 Верни строго JSON:
 {
@@ -363,6 +399,7 @@ export async function generateErrorDrillPrompts(recurringErrors) {
 
 export async function evaluateDrillAnswer(item, userAnswer) {
   const systemInstruction = `Ты преподаватель английского. Проверь перевод одной фразы в режиме отработки пробела (${item.errorTag}).
+${profileContext()}
 Верни строго JSON:
 {
   "passed": true/false,
