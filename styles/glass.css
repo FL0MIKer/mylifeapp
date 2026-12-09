@@ -389,6 +389,7 @@ button.ice-pill:active {
   max-width: 480px;
   max-height: calc(var(--app-h, 100dvh) - 24px);
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   background: linear-gradient(180deg, rgba(22, 25, 33, 0.985) 0%, rgba(12, 14, 19, 0.995) 100%);
   backdrop-filter: blur(34px) saturate(165%);
   -webkit-backdrop-filter: blur(34px) saturate(165%);
@@ -408,12 +409,32 @@ button.ice-pill:active {
   animation: none !important;
 }
 
+.sheet-grab {
+  padding: 12px 0 14px;
+  margin: -12px -18px 2px;
+  display: flex;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sheet-grab:active {
+  cursor: grabbing;
+}
+
 .sheet-handle {
   width: 42px;
   height: 4px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.22);
-  margin: 0 auto 14px;
+  background: rgba(255, 255, 255, 0.26);
+  transition: width 0.16s ease, background 0.16s ease;
+}
+
+.glass-sheet.dragging .sheet-handle {
+  width: 52px;
+  background: rgba(255, 255, 255, 0.46);
 }
 
 /* Toast (Spring Enter & Smooth Exit) */

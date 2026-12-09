@@ -533,7 +533,11 @@ export function navigate(view, opts = {}) {
       }
     } else {
       // Sub-screen ('lesson', 'freechat', 'diagnostic', 'drill', 'settings')
-      const shouldReplace = Boolean(opts.replaceHistory || (!prevIsMain && prevView !== view && view !== 'settings'));
+      const shouldReplace = Boolean(
+        opts.replaceHistory ||
+        history.state?.modal ||
+        (!prevIsMain && prevView !== view && view !== 'settings')
+      );
       pushRouteState(routeSnap, { replace: shouldReplace });
     }
   }

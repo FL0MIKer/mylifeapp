@@ -48,11 +48,24 @@ export function initHistory(cbs) {
       lastLevel = 0;
       if (!callbacks) return;
 
-      // If any modal is open or user wasn't on Home ('day'), bring them Home instead of exiting
-      if (callbacks.hasOpenModal() || !callbacks.isHome()) {
+      // If a modal is open, close ONLY the modal and stay on the current screen
+      if (callbacks.hasOpenModal()) {
+        clearExitArm();
+        callbacks.closeModalOnly?.();
+        const cur = callbacks.getCurrentSnap?.();
+        if (cur && cur.view !== 'day') {
+          pushHomeGuard();
+          pushRouteState({ ...cur, modal: null });
+        } else {
+          pushHomeGuard();
+        }
+        return;
+      }
+
+      // If user wasn't on Home ('day'), bring them Home instead of exiting
+      if (!callbacks.isHome()) {
         clearExitArm();
         callbacks.restoreRoute({ view: 'day', modal: null }, 'back');
-        // Re-arm level 1 right away
         pushHomeGuard();
         return;
       }

@@ -199,7 +199,7 @@ export function renderScheduleModal(opts = {}) {
     return `
       <div class="sheet-backdrop${animCls}" data-action="close-schedule-modal">
         <div class="glass-sheet${animCls}">
-          <div class="sheet-handle"></div>
+          <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
           <div class="reveal-up">
             <div class="row-between" style="margin-bottom:14px;">
               <div class="title-md">${editing.id ? 'Изменить пару' : 'Новая пара'}</div>
@@ -247,7 +247,7 @@ export function renderScheduleModal(opts = {}) {
   return `
     <div class="sheet-backdrop${animCls}" data-action="close-schedule-modal">
       <div class="glass-sheet${animCls}">
-        <div class="sheet-handle"></div>
+        <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
         <div class="row-between" style="margin-bottom:12px;">
           <div>
             <div class="title-md">Расписание · ${esc(SCHEDULE_GROUP)}</div>

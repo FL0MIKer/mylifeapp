@@ -69,6 +69,7 @@ let seenMsgIds = {}; // feedKey -> Set of ids
 let seenAskCount = 0;
 let pendingCloseTimer = null;
 let pendingCloseFlush = null;
+let justDraggedUntil = 0;
 
 function autoSizeTextarea(el) {
   if (!el || el.tagName !== 'TEXTAREA') return;
@@ -134,10 +135,36 @@ function currentRouteSnap(modal = null) {
   };
 }
 
+function dismissActiveModal({ popHistory = true } = {}) {
+  const popCount = !popHistory
+    ? 0
+    : history.state?.modal === 'scheduleEdit'
+      ? 2
+      : history.state?.modal
+        ? 1
+        : 0;
+  state.askOpen = false;
+  state.scheduleModalOpen = false;
+  state.scheduleEditItem = null;
+  newChatModalOpen = false;
+  if (popCount > 0) popHistorySilently(popCount);
+  notify();
+}
+
 export function initAppHistory() {
   initHistory({
     hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || newChatModalOpen),
     isHome: () => state.view === 'day',
+    getCurrentSnap: () => currentRouteSnap(null),
+    closeModalOnly: () => {
+      flushPendingSheetClose();
+      if (state.scheduleModalOpen && state.scheduleEditItem) {
+        state.scheduleEditItem = null;
+        notify();
+        return;
+      }
+      closeSheetAnimated(() => dismissActiveModal({ popHistory: false }));
+    },
     onExitArm: () => showToast('Нажмите «Назад» ещё раз для выхода', 'warn', 2100),
     restoreRoute: (target, dir) => {
       flushPendingSheetClose();
@@ -269,7 +296,7 @@ function renderAskSheet(skipAnim = false) {
   return `
     <div class="sheet-backdrop${animCls}" data-action="close-ask">
       <div class="glass-sheet${animCls}">
-        <div class="sheet-handle"></div>
+        <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
         <div class="row-between" style="margin-bottom:12px;">
           <div class="row gap-2">
             <span class="dot dot-ice"></span>
@@ -326,7 +353,7 @@ function renderNewChatModal(skipAnim = false) {
   return `
     <div class="sheet-backdrop${animCls}" data-action="close-new-chat">
       <div class="glass-sheet${animCls}">
-        <div class="sheet-handle"></div>
+        <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
         <div class="title-md" style="margin-bottom:14px;">Новый диалог</div>
         <form id="newChatForm" class="col gap-3">
           <input class="field" name="title" placeholder="Название ветки (напр. Спорт и режим)" required />
@@ -543,6 +570,7 @@ export function bindEvents() {
   const dockRoot = document.getElementById('dock-root');
 
   const handleActionClick = async (e) => {
+    if (performance.now() < justDraggedUntil) return;
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;
@@ -708,6 +736,7 @@ export function bindEvents() {
       // Study & Units
       if (action === 'study-tab') {
         state.studyTab = el.dataset.tab;
+        pushRouteState(currentRouteSnap(null), { replace: true });
         notify();
         return;
       }
@@ -1121,21 +1150,12 @@ export function bindEvents() {
   // Escape closes any open modal/sheet smoothly
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || newChatModalOpen)) {
-      const popCount = history.state?.modal === 'scheduleEdit'
-        ? 2
-        : history.state?.modal
-          ? 1
-          : 0;
-      closeSheetAnimated(() => {
-        state.askOpen = false;
-        state.scheduleModalOpen = false;
-        state.scheduleEditItem = null;
-        newChatModalOpen = false;
-        if (popCount > 0) popHistorySilently(popCount);
-        notify();
-      });
+      closeSheetAnimated(() => dismissActiveModal({ popHistory: true }));
     }
   });
+
+  // Native iOS/Android swipe-down-to-dismiss on all bottom sheets (touch + mouse)
+  bindSheetSwipe(root);
 
   // Form submissions
   root.addEventListener('submit', async (e) => {
@@ -1484,4 +1504,174 @@ async function runDiagnosticEvaluation() {
     state.busy = false;
     notify();
   }
+}
+
+function hasScrolledInnerAncestor(target, sheet) {
+  let cur = target;
+  while (cur && cur !== sheet) {
+    if (cur.scrollTop > 0 && cur.scrollHeight > cur.clientHeight + 1) {
+      return true;
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function bindSheetSwipe(root) {
+  let drag = null;
+  let lastTouchTime = 0;
+  let snapTimer = null;
+
+  const begin = (x, y, target, isTouch) => {
+    const sheet = target?.closest?.('.glass-sheet');
+    const backdrop = sheet?.closest?.('.sheet-backdrop');
+    if (!sheet || !backdrop || sheet.classList.contains('closing') || backdrop.style.pointerEvents === 'none') {
+      return false;
+    }
+    const onGrab = Boolean(target.closest('.sheet-grab'));
+    if (!onGrab) {
+      if (target.closest('input, textarea, select, option')) return false;
+      if (sheet.scrollTop > 0 || hasScrolledInnerAncestor(target, sheet)) return false;
+    }
+    if (snapTimer) {
+      clearTimeout(snapTimer);
+      snapTimer = null;
+    }
+    drag = {
+      sheet,
+      backdrop,
+      onGrab,
+      startX: x,
+      startY: y,
+      lastY: y,
+      lastT: performance.now(),
+      vy: 0,
+      dy: 0,
+      active: false,
+      rejected: false,
+      isTouch
+    };
+    return true;
+  };
+
+  const move = (x, y, e) => {
+    if (!drag || drag.rejected) return;
+    const dx = x - drag.startX;
+    const dy = y - drag.startY;
+
+    if (!drag.active) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      if (dy <= 0 || Math.abs(dx) > Math.abs(dy) * 1.15) {
+        drag.rejected = true;
+        return;
+      }
+      if (!drag.onGrab && drag.sheet.scrollTop > 0) {
+        drag.rejected = true;
+        return;
+      }
+      drag.active = true;
+      drag.sheet.classList.add('dragging');
+      drag.sheet.style.animation = 'none';
+      drag.sheet.style.transition = 'none';
+      drag.backdrop.style.animation = 'none';
+      drag.backdrop.style.transition = 'none';
+    }
+
+    if (e.cancelable) e.preventDefault();
+
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastT);
+    drag.vy = drag.vy * 0.4 + ((y - drag.lastY) / dt) * 0.6;
+    drag.lastY = y;
+    drag.lastT = now;
+    drag.dy = dy;
+
+    const offset = dy >= 0 ? dy : dy * 0.16;
+    drag.sheet.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
+    const p = Math.max(0, Math.min(1, dy / Math.max(220, drag.sheet.offsetHeight * 0.72)));
+    drag.backdrop.style.backgroundColor = `rgba(0, 0, 0, ${(0.64 * (1 - p * 0.88)).toFixed(3)})`;
+  };
+
+  const finish = (cancelled = false) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (!d.active) return;
+
+    d.sheet.classList.remove('dragging');
+    justDraggedUntil = performance.now() + 260;
+
+    const threshold = Math.min(115, Math.max(64, d.sheet.offsetHeight * 0.26));
+    const shouldDismiss = !cancelled && (d.dy > threshold || (d.dy > 26 && d.vy > 0.42));
+
+    if (shouldDismiss) {
+      document.activeElement?.blur?.();
+      flushPendingSheetClose();
+      const offY = Math.max(d.sheet.offsetHeight + 48, 340);
+      d.backdrop.style.pointerEvents = 'none';
+      d.sheet.style.transition = 'transform 0.2s cubic-bezier(0.32, 0.72, 0, 1)';
+      d.sheet.style.transform = `translate3d(0, ${offY}px, 0)`;
+      d.backdrop.style.transition = 'background-color 0.18s ease';
+      d.backdrop.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+
+      pendingCloseFlush = () => dismissActiveModal({ popHistory: true });
+      pendingCloseTimer = setTimeout(() => {
+        pendingCloseTimer = null;
+        const fn = pendingCloseFlush;
+        pendingCloseFlush = null;
+        if (fn) fn();
+      }, 195);
+    } else {
+      d.sheet.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)';
+      d.sheet.style.transform = 'translate3d(0, 0, 0)';
+      d.backdrop.style.transition = 'background-color 0.22s ease';
+      d.backdrop.style.backgroundColor = '';
+      snapTimer = setTimeout(() => {
+        snapTimer = null;
+        d.sheet.style.transition = '';
+        d.sheet.style.transform = '';
+        d.sheet.style.animation = 'none';
+        d.backdrop.style.transition = '';
+        d.backdrop.style.animation = 'none';
+      }, 270);
+    }
+  };
+
+  root.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    lastTouchTime = performance.now();
+    const t = e.touches[0];
+    begin(t.clientX, t.clientY, e.target, true);
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!drag || !drag.isTouch) return;
+    if (e.touches.length !== 1) {
+      finish(true);
+      return;
+    }
+    const t = e.touches[0];
+    move(t.clientX, t.clientY, e);
+  }, { passive: false });
+
+  window.addEventListener('touchend', () => {
+    if (drag?.isTouch) finish(false);
+  }, { passive: true });
+
+  window.addEventListener('touchcancel', () => {
+    if (drag?.isTouch) finish(true);
+  }, { passive: true });
+
+  root.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || performance.now() - lastTouchTime < 500) return;
+    begin(e.clientX, e.clientY, e.target, false);
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (drag && !drag.isTouch) move(e.clientX, e.clientY, e);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (drag && !drag.isTouch) finish(false);
+  });
 }
