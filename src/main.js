@@ -134,7 +134,19 @@ function bindViewportHeight() {
   }
 }
 
+function hideLaunchSplash(startMs) {
+  const splash = document.getElementById('prism-splash');
+  if (!splash) return;
+  const elapsed = performance.now() - startMs;
+  const wait = Math.max(0, 820 - elapsed);
+  setTimeout(() => {
+    splash.classList.add('splash-hide');
+    setTimeout(() => splash.remove(), 400);
+  }, wait);
+}
+
 async function bootstrap() {
+  const startMs = performance.now();
   bindViewportHeight();
   initAppHistory();
   subscribe(renderApp);
@@ -143,6 +155,7 @@ async function bootstrap() {
   renderApp();
   renderToast();
   await initStore();
+  hideLaunchSplash(startMs);
 
   // Register Service Worker for offline PWA shell
   if ('serviceWorker' in navigator) {

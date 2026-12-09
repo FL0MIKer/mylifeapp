@@ -17,6 +17,69 @@
   <link rel="stylesheet" href="./styles/app.css" />
 </head>
 <body>
+  <div id="prism-splash" class="prism-splash" aria-hidden="true">
+    <div class="splash-aura"></div>
+    <div class="splash-badge">
+      <svg class="splash-svg" viewBox="0 0 512 512" width="104" height="104" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="spBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1d2333"/>
+            <stop offset="58%" stop-color="#0e1119"/>
+            <stop offset="100%" stop-color="#07080c"/>
+          </linearGradient>
+          <radialGradient id="spTop" cx="50%" cy="30%" r="64%">
+            <stop offset="0%" stop-color="#a7c3f7" stop-opacity="0.38"/>
+            <stop offset="72%" stop-color="#a7c3f7" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="spMGlass" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.36"/>
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.09"/>
+          </linearGradient>
+          <linearGradient id="spMStroke" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.52"/>
+            <stop offset="55%" stop-color="#d8e6ff" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.14"/>
+          </linearGradient>
+          <linearGradient id="spPGlow" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="55%" stop-color="#cfe0ff"/>
+            <stop offset="100%" stop-color="#83aaf5"/>
+          </linearGradient>
+          <linearGradient id="spFacet" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#eef5ff"/>
+            <stop offset="100%" stop-color="#83aaf4"/>
+          </linearGradient>
+          <filter id="spSoftGlow" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="2.6" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+        </defs>
+        <rect width="512" height="512" fill="url(#spBg)"/>
+        <rect width="512" height="512" fill="url(#spTop)"/>
+        <g transform="translate(25, 34.625) scale(3.85)">
+          <path class="splash-m"
+            d="M21 90 V38 C21 26 33 21 44 29 L60 44 L76 29 C87 21 99 26 99 38 V90 H85 V50 L60 67 L35 50 V90 Z"
+            fill="url(#spMGlass)" stroke="url(#spMStroke)" stroke-width="1.4" stroke-linejoin="round"/>
+          <path class="splash-p-aura"
+            d="M35.5 89 V55 C35.5 48.5 40 45 46.5 45 H73.5 C80 45 84.5 48.5 84.5 55 V89"
+            fill="none" stroke="#96b8f8" stroke-opacity="0.38" stroke-width="9"
+            stroke-linecap="round" stroke-linejoin="round" filter="url(#spSoftGlow)"/>
+          <path class="splash-p"
+            d="M35.5 89 V55 C35.5 48.5 40 45 46.5 45 H73.5 C80 45 84.5 48.5 84.5 55 V89"
+            fill="none" stroke="url(#spPGlow)" stroke-width="7.8"
+            stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="splash-facet"
+            d="M60 70 L64 75.5 L60 81 L56 75.5 Z"
+            fill="url(#spFacet)"/>
+        </g>
+      </svg>
+      <div class="splash-sheen"></div>
+    </div>
+    <div class="splash-word">Prism</div>
+  </div>
   <div class="ambient-bg" aria-hidden="true">
     <span class="ambient-orb orb-a"></span>
     <span class="ambient-orb orb-b"></span>

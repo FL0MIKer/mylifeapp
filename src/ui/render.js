@@ -262,8 +262,10 @@ export function renderDock() {
   const tabIdx = state.view === 'study' ? 1 : state.view === 'progress' ? 2 : 0;
 
   let wrap = dockRoot.querySelector('.dock-wrap');
+  let scrim = dockRoot.querySelector('.dock-scrim');
   if (!wrap) {
     dockRoot.innerHTML = `
+      <div class="dock-scrim${isMain ? '' : ' dock-hidden'}" aria-hidden="true"></div>
       <nav class="dock-wrap${isMain ? '' : ' dock-hidden'}" aria-label="Навигация">
         <div class="dock-capsule">
           <div class="dock-indicator" style="--tab-idx:${tabIdx};"></div>
@@ -277,6 +279,7 @@ export function renderDock() {
     return;
   }
 
+  scrim?.classList.toggle('dock-hidden', !isMain);
   wrap.classList.toggle('dock-hidden', !isMain);
   const indicator = wrap.querySelector('.dock-indicator');
   if (indicator && isMain) {
