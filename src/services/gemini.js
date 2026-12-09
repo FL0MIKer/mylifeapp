@@ -232,13 +232,13 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
   throw new Error('Не удалось связаться с Gemini API');
 }
 
-export async function testApiKey(apiKey) {
+export async function testApiKey(apiKey, { checkGenerate = true } = {}) {
   const key = (apiKey || '').trim();
   if (!key) throw new Error('Ключ пустой');
   const url = `${API_BASE}/models?key=${encodeURIComponent(key)}`;
   let res;
   try {
-    res = await fetch(url);
+    res = await fetch(url, { cache: 'no-store' });
   } catch {
     throw new Error('Нет сети или нужен VPN');
   }
@@ -250,7 +250,7 @@ export async function testApiKey(apiKey) {
       throw new Error('Эта страна VPN не подходит для API — выбери США, Японию или Сингапур (не ЕС)');
     }
     if (low.includes('free tier')) {
-      throw new Error('На этом ключе отключён Free Tier (нужен другой аккаунт или VPN США)');
+      throw new Error('На этом аккаунте отключён Free Tier (нужен другой аккаунт/проект)');
     }
     if (low.includes('api key')) throw new Error('Неверный ключ');
     throw new Error(msg);
@@ -259,5 +259,36 @@ export async function testApiKey(apiKey) {
     .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
     .map((m) => (m.name || '').replace(/^models\//, ''))
     .filter((name) => name.startsWith('gemini-'));
+
+  // Verify real generateContent access so 403 "free tier not available" keys are caught immediately
+  if (checkGenerate) {
+    const probeModel = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview'].find((m) => models.includes(m))
+      || models[0]
+      || 'gemini-4-hydrogen';
+    const genUrl = `${API_BASE}/models/${encodeURIComponent(probeModel)}:generateContent?key=${encodeURIComponent(key)}`;
+    const genRes = await fetch(genUrl, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+        generationConfig: { maxOutputTokens: 4, temperature: 0 }
+      })
+    }).catch(() => null);
+
+    if (genRes && !genRes.ok && genRes.status !== 429 && genRes.status !== 503) {
+      const genData = await genRes.json().catch(() => null);
+      const gMsg = genData?.error?.message || `HTTP ${genRes.status}`;
+      const gLow = gMsg.toLowerCase();
+      if (gLow.includes('free tier')) {
+        throw new Error('На этом проекте отключён Free Tier (403) — нужен другой Google-аккаунт');
+      }
+      if (gLow.includes('location') || gLow.includes('region') || gLow.includes('country')) {
+        throw new Error('Эта страна VPN не подходит для API — выбери США, Японию или Сингапур');
+      }
+      throw new Error(gMsg);
+    }
+  }
+
   return { ok: true, models };
 }

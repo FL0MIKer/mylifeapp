@@ -932,7 +932,7 @@ export function bindEvents() {
           return;
         }
         showToast('Загружаю модели…');
-        const res = await testApiKey(firstKey);
+        const res = await testApiKey(firstKey, { checkGenerate: false });
         const priority = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
         const nonChatRe = /(tts|image|audio|embedding|robotics|computer-use|veo|imagen|live|aqa|bison|gecko)/i;
         const textModels = res.models.filter((m) => !nonChatRe.test(m));
