@@ -173,9 +173,17 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
 
           const lowMsg = (err.rawMessage || err.message || '').toLowerCase();
 
-          // Geo-block check (API blocks Russia and some VPN regions stricter than consumer gemini.google.com)
+          // Geo-block check (Free tier API is blocked in Russia AND EU/EEA/UK — needs US/SG/JP/CA)
           if ((err.status === 400 || err.status === 403) && (lowMsg.includes('location') || lowMsg.includes('region') || lowMsg.includes('country'))) {
-            throw new Error('Google AI API не работает с этой страной VPN — переключи VPN (напр. США/Нидерланды).');
+            throw new Error('Google AI API не работает в этой стране VPN (в т.ч. в ЕС). Выбери США, Канаду, Японию или Сингапур.');
+          }
+
+          // Free tier disabled on this specific project/key -> mark error and try NEXT key!
+          if (err.status === 403 && lowMsg.includes('free tier')) {
+            state.runtimeAI.keyStates[idx] = 'error';
+            err.message = `На Ключе ${idx + 1} отключён бесплатный лимит API (или VPN в ЕС — нужен США/Япония/Сингапур).`;
+            notify();
+            continue;
           }
 
           // Rate limit / Quota exhausted -> rotate to next key on SAME model first!
@@ -237,8 +245,14 @@ export async function testApiKey(apiKey) {
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const msg = data?.error?.message || `HTTP ${res.status}`;
-    if (msg.toLowerCase().includes('location')) throw new Error('Нужен VPN');
-    if (msg.toLowerCase().includes('api key')) throw new Error('Неверный ключ');
+    const low = msg.toLowerCase();
+    if (low.includes('location') || low.includes('region') || low.includes('country')) {
+      throw new Error('Эта страна VPN не подходит для API — выбери США, Японию или Сингапур (не ЕС)');
+    }
+    if (low.includes('free tier')) {
+      throw new Error('На этом ключе отключён Free Tier (нужен другой аккаунт или VPN США)');
+    }
+    if (low.includes('api key')) throw new Error('Неверный ключ');
     throw new Error(msg);
   }
   const models = (data?.models || [])
