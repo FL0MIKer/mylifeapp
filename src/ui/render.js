@@ -20,6 +20,7 @@ import {
   saveDiagnosticSession,
   saveDrillSession,
   getCurrentWeekType,
+  todayKey,
   DEFAULT_MODELS,
   initStore
 } from '../state/store.js';
@@ -527,6 +528,7 @@ export function renderApp() {
   state.stepTransition = 'none';
   state.calAnimDir = null;
   state.lastGymAnimDate = null;
+  state.scheduleDayAnim = false;
 
   wasScheduleOpen = Boolean(state.view === 'day' && state.scheduleModalOpen);
   wasAskOpen = Boolean(state.askOpen);
@@ -625,6 +627,15 @@ export function bindEvents() {
       }
 
       // Day & Mini-calendar
+      if (action === 'schedule-day') {
+        if (el.dataset.active === '1') return;
+        state.scheduleDayView = el.dataset.day === 'tomorrow' ? 'tomorrow' : 'today';
+        state.scheduleDayDate = todayKey();
+        state.scheduleDayAnim = true;
+        notify();
+        return;
+      }
+
       if (action === 'toggle-gym-date') {
         await toggleGymDate(el.dataset.date);
         return;

@@ -11,38 +11,65 @@ import { getUnitMeta } from '../data/murphyRed.js';
 import { esc, monthNameRu, toDateKey, parseTimeToMinutes, formatMinutesDelta } from './utils.js';
 
 function renderScheduleCard(now) {
-  const dayNum = now.getDay(); // 0=Sun..6=Sat
-  const weekType = getCurrentWeekType(now);
-  const todayPairs = getDaySchedule(dayNum, weekType);
+  const todayStr = todayKey(now);
+  const todayDow = now.getDay(); // 0=Sun..6=Sat
+  const todayWeek = getCurrentWeekType(now);
+  const todayPairs = getDaySchedule(todayDow, todayWeek);
   const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  // Auto-switch to tomorrow 1 hour after today's last pair ends (or after 16:00 on a day off)
+  const lastEndMin = todayPairs.length
+    ? Math.max(...todayPairs.map((p) => parseTimeToMinutes(p.end)))
+    : -1;
+  const autoTomorrow = todayPairs.length > 0
+    ? nowMin >= lastEndMin + 60
+    : nowMin >= 16 * 60;
+
+  const manual = state.scheduleDayDate === todayStr ? state.scheduleDayView : null;
+  const isTomorrow = (manual || (autoTomorrow ? 'tomorrow' : 'today')) === 'tomorrow';
+
+  const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const tomorrowDow = tomorrowDate.getDay();
+  const tomorrowWeek = getCurrentWeekType(tomorrowDate);
+  const tomorrowPairs = getDaySchedule(tomorrowDow, tomorrowWeek);
+  const tomorrowShort = DAY_SHORT[tomorrowDow] || '';
+
+  const pairs = isTomorrow ? tomorrowPairs : todayPairs;
 
   let activeId = null;
   let activeSub = '';
 
-  for (const p of todayPairs) {
-    const startMin = parseTimeToMinutes(p.start);
-    const endMin = parseTimeToMinutes(p.end);
-    if (nowMin >= startMin && nowMin < endMin) {
-      activeId = p.id;
-      activeSub = `${p.kind} · идёт ещё ${formatMinutesDelta(endMin - nowMin)}`;
-      break;
+  if (isTomorrow) {
+    if (pairs.length > 0) {
+      activeId = pairs[0].id;
+      activeSub = `${pairs[0].kind} · первая пара`;
     }
-    if (nowMin < startMin) {
-      activeId = p.id;
-      activeSub = `${p.kind} · через ${formatMinutesDelta(startMin - nowMin)}`;
-      break;
+  } else {
+    for (const p of pairs) {
+      const startMin = parseTimeToMinutes(p.start);
+      const endMin = parseTimeToMinutes(p.end);
+      if (nowMin >= startMin && nowMin < endMin) {
+        activeId = p.id;
+        activeSub = `${p.kind} · идёт ещё ${formatMinutesDelta(endMin - nowMin)}`;
+        break;
+      }
+      if (nowMin < startMin) {
+        activeId = p.id;
+        activeSub = `${p.kind} · через ${formatMinutesDelta(startMin - nowMin)}`;
+        break;
+      }
     }
   }
 
   let bodyHtml = '';
-  if (todayPairs.length === 0) {
-    bodyHtml = `<div class="muted" style="font-size:13px; padding:4px 2px;">Сегодня пар нет</div>`;
+  if (pairs.length === 0) {
+    bodyHtml = `<div class="muted" style="font-size:13px; padding:4px 2px;">${isTomorrow ? 'Завтра пар нет' : 'Сегодня пар нет'}</div>`;
   } else {
     bodyHtml = `<div class="col gap-2">
-      ${todayPairs.map((p) => {
+      ${pairs.map((p) => {
         const isActive = p.id === activeId;
         const endMin = parseTimeToMinutes(p.end);
-        const isPast = nowMin >= endMin;
+        const isPast = !isTomorrow && nowMin >= endMin;
         if (isActive) {
           return `
             <div class="glass-inset pair-active">
@@ -71,13 +98,26 @@ function renderScheduleCard(now) {
     </div>`;
   }
 
+  const weekChangedHint = isTomorrow && tomorrowWeek !== todayWeek
+    ? `<span class="dim" style="font-size:11px;">${tomorrowWeek === 'upper' ? 'верхняя нед.' : 'нижняя нед.'}</span>`
+    : '';
+
   return `
     <section class="glass card-pad">
-      <div class="row-between" style="margin-bottom:12px;">
+      <div class="row-between" style="margin-bottom:10px;">
         <div class="title-sm">Пары · ${esc(SCHEDULE_GROUP)}</div>
         <button class="ice" style="font-size:12px; font-weight:500;" data-action="open-schedule-modal">Вся неделя →</button>
       </div>
-      ${bodyHtml}
+      <div class="row-between" style="margin-bottom:12px;">
+        <div class="row gap-2">
+          <button class="${!isTomorrow ? 'ice-pill' : 'glass-pill'} badge" style="padding:4px 11px; font-size:11.5px;" data-action="schedule-day" data-day="today" data-active="${!isTomorrow ? '1' : '0'}">Сегодня</button>
+          <button class="${isTomorrow ? 'ice-pill' : 'glass-pill'} badge" style="padding:4px 11px; font-size:11.5px;" data-action="schedule-day" data-day="tomorrow" data-active="${isTomorrow ? '1' : '0'}">Завтра · ${esc(tomorrowShort)}</button>
+        </div>
+        ${weekChangedHint}
+      </div>
+      <div class="${state.scheduleDayAnim ? 'tab-fade' : ''}">
+        ${bodyHtml}
+      </div>
     </section>
   `;
 }

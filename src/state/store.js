@@ -89,6 +89,9 @@ export const state = {
   scheduleModalOpen: false,
   scheduleModalWeek: null, // 'upper' | 'lower'
   scheduleEditItem: null,
+  scheduleDayView: null, // null (auto) | 'today' | 'tomorrow'
+  scheduleDayDate: null, // YYYY-MM-DD when manual override was chosen
+  scheduleDayAnim: false,
   askOpen: false,
   askHistory: [],
   askBusy: false,
