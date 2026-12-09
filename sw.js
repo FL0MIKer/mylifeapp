@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mylifeapp-v5';
+const CACHE_NAME = 'mylifeapp-v6';
 
 const APP_SHELL = [
   './',
@@ -11,6 +11,7 @@ const APP_SHELL = [
   './styles/app.css',
   './src/main.js',
   './src/state/db.js',
+  './src/state/history.js',
   './src/state/store.js',
   './src/data/murphyRed.js',
   './src/data/curatedUnits.js',

@@ -1,6 +1,12 @@
 import { idbGet, idbSet, idbDelete, idbGetAllEntries } from './db.js';
 import { DEFAULT_SCHEDULE, SCHEDULE_GROUP } from '../data/defaultSchedule.js';
 import { CURATED_UNITS } from '../data/curatedUnits.js';
+import {
+  pushRouteState,
+  popHistorySilently,
+  getHistoryLevel,
+  ensureHomeGuard
+} from './history.js';
 
 export const DEFAULT_MODELS = [
   'gemini-4-hydrogen',
@@ -63,6 +69,8 @@ export const state = {
   // UI transient
   calExpanded: true,
   calMonthOffset: 0,
+  calAnimDir: null, // 'prev' | 'next' | 'toggle' | null
+  lastGymAnimDate: null,
   scheduleModalOpen: false,
   scheduleModalWeek: null, // 'upper' | 'lower'
   scheduleEditItem: null,
@@ -72,6 +80,8 @@ export const state = {
   busy: false,
   toast: null,
   expandedFixes: {},
+  navTransition: 'none', // 'none' | 'forward' | 'back' | 'tab-left' | 'tab-right'
+  stepTransition: 'none', // 'none' | 'next' | 'prev'
   // Diagnostic & Drill sessions
   diagnosticSession: null,
   drillSession: null,
@@ -108,14 +118,23 @@ function notifyToast() {
 }
 
 let toastTimer = null;
-export function showToast(message, kind = 'ok') {
-  state.toast = { message, kind };
+let toastClearTimer = null;
+let toastSeq = 0;
+export function showToast(message, kind = 'ok', duration = 2600) {
+  toastSeq += 1;
+  state.toast = { id: toastSeq, message, kind, closing: false };
   notifyToast();
   clearTimeout(toastTimer);
+  clearTimeout(toastClearTimer);
   toastTimer = setTimeout(() => {
-    state.toast = null;
+    if (!state.toast) return;
+    state.toast = { ...state.toast, closing: true };
     notifyToast();
-  }, 2600);
+    toastClearTimer = setTimeout(() => {
+      state.toast = null;
+      notifyToast();
+    }, 200);
+  }, duration);
 }
 
 export async function initStore() {
@@ -244,6 +263,7 @@ export async function toggleGymDate(dateStr = todayKey()) {
   const cur = state.activity[dateStr] || { english: false, gym: false };
   const next = { ...cur, gym: !cur.gym };
   state.activity[dateStr] = next;
+  state.lastGymAnimDate = dateStr;
   await idbSet('activity', dateStr, next);
   notify();
 }
@@ -358,9 +378,7 @@ export async function createFreeChat(title, topic) {
   };
   state.freeChats[id] = chat;
   await idbSet('freeChats', id, chat);
-  state.activeChatId = id;
-  state.view = 'freechat';
-  notify();
+  navigate('freechat', { chatId: id, replaceHistory: true });
   return chat;
 }
 
@@ -376,17 +394,39 @@ export async function deleteFreeChat(id) {
   await idbDelete('freeChats', id);
   if (state.activeChatId === id) {
     state.activeChatId = null;
-    state.view = 'study';
+    navigate('study', { studyTab: 'chats' });
+    return;
   }
   notify();
 }
 
+const TAB_ORDER = { day: 0, study: 1, progress: 2 };
+const MAIN_TABS = new Set(['day', 'study', 'progress']);
+
 export function navigate(view, opts = {}) {
   const prevView = state.view;
-  const isMainTab = prevView === 'day' || prevView === 'study' || prevView === 'progress';
-  if (isMainTab && (view === 'settings' || view === 'lesson' || view === 'diagnostic')) {
+  const prevIsMain = MAIN_TABS.has(prevView);
+  const nextIsMain = MAIN_TABS.has(view);
+
+  if (prevIsMain && (view === 'settings' || view === 'lesson' || view === 'diagnostic')) {
     state.returnViews[view] = prevView;
   }
+
+  // Compute directional screen transition
+  if (opts.transition) {
+    state.navTransition = opts.transition;
+  } else if (prevView === view) {
+    state.navTransition = 'none';
+  } else if (prevIsMain && nextIsMain) {
+    state.navTransition = TAB_ORDER[view] > TAB_ORDER[prevView] ? 'tab-right' : 'tab-left';
+  } else if (prevIsMain && !nextIsMain) {
+    state.navTransition = 'forward';
+  } else if (!prevIsMain && nextIsMain) {
+    state.navTransition = 'back';
+  } else {
+    state.navTransition = 'forward';
+  }
+
   state.view = view;
   if (opts.studyTab) state.studyTab = opts.studyTab;
   if (opts.unitId) {
@@ -395,6 +435,45 @@ export function navigate(view, opts = {}) {
   }
   if (opts.chatId) state.activeChatId = opts.chatId;
   state.askOpen = false;
+  state.scheduleModalOpen = false;
+  state.scheduleEditItem = null;
+
+  if (!opts.fromPopstate) {
+    const routeSnap = {
+      view: state.view,
+      studyTab: state.studyTab,
+      lessonId: state.activeLessonId,
+      chatId: state.activeChatId,
+      modal: null
+    };
+
+    if (view === 'day') {
+      ensureHomeGuard();
+      const lvl = getHistoryLevel();
+      if (lvl > 1) {
+        popHistorySilently(lvl - 1);
+      }
+    } else if (nextIsMain) {
+      if (prevView === 'day') {
+        pushRouteState(routeSnap, { replace: false });
+      } else if (prevIsMain) {
+        pushRouteState(routeSnap, { replace: true });
+      } else {
+        // Returning from a sub-screen (e.g. "К курсу" / "Готово") to study/progress
+        const lvl = getHistoryLevel();
+        if (lvl > 2) {
+          popHistorySilently(lvl - 2);
+        } else {
+          pushRouteState(routeSnap, { replace: true });
+        }
+      }
+    } else {
+      // Sub-screen ('lesson', 'freechat', 'diagnostic', 'drill', 'settings')
+      const shouldReplace = Boolean(opts.replaceHistory || (!prevIsMain && prevView !== view));
+      pushRouteState(routeSnap, { replace: shouldReplace });
+    }
+  }
+
   notify();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }

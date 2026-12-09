@@ -62,10 +62,10 @@ export function renderFixChip(msgId, correction, expanded) {
     <button class="fix-toggle" data-action="toggle-fix" data-id="${esc(msgId)}">
       <span class="dot dot-warn"></span>
       <span>${esc(label)}</span>
-      <span>${expanded ? '▴' : '▾'}</span>
+      <span class="cal-chevron${expanded ? '' : ' collapsed'}">▴</span>
     </button>
     ${expanded ? `
-      <div class="glass fix-card">
+      <div class="glass fix-card fix-card-anim">
         ${correction.original ? `<div class="muted strike" style="font-size:12px;">${esc(correction.original)}</div>` : ''}
         <div style="font-weight:500; color:#fff; margin-top:2px;">${esc(correction.better || '')}</div>
         ${correction.explanationRu ? `<div class="muted" style="margin-top:4px; font-size:12px;">${esc(correction.explanationRu)}</div>` : ''}

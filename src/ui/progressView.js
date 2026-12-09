@@ -15,15 +15,17 @@ function levelToPercent(lvl) {
   return 24;
 }
 
-export function renderProgressView() {
+export function renderProgressView(opts = {}) {
   const p = state.meta.learnerProfile;
   const allProg = Object.values(state.unitProgress || {});
   const mastered = allProg.filter((u) => u.status === 'mastered').sort((a, b) => a.unitId - b.unitId);
   const errors = (p.recurringErrors || []).slice(0, 8);
   const coursePct = Math.max(2, Math.round((mastered.length / 115) * 100));
+  const screenCls = `screen${opts.screenAnim || ''}${opts.animCards ? ' anim-cards' : ''}`;
+  const barAnim = opts.animCards ? ' bar-grow' : '';
 
   return `
-    <main class="screen">
+    <main class="${screenCls}">
       <header class="screen-header">
         <div>
           <div class="kicker">Профиль</div>
@@ -45,7 +47,7 @@ export function renderProgressView() {
               <span class="muted">Словарь</span>
               <span style="font-weight:500;">${esc(p.vocabLevel)}</span>
             </div>
-            <div class="bar-track"><div class="bar-silver" style="width:${levelToPercent(p.vocabLevel)}%;"></div></div>
+            <div class="bar-track"><div class="bar-silver${barAnim}" style="width:${levelToPercent(p.vocabLevel)}%;"></div></div>
           </div>
 
           <div class="col gap-1">
@@ -53,7 +55,7 @@ export function renderProgressView() {
               <span class="muted">Грамматика</span>
               <span class="ice" style="font-weight:500;">${esc(p.grammarLevel)}</span>
             </div>
-            <div class="bar-track"><div class="bar-ice" style="width:${levelToPercent(p.grammarLevel)}%;"></div></div>
+            <div class="bar-track"><div class="bar-ice${barAnim}" style="width:${levelToPercent(p.grammarLevel)}%;"></div></div>
           </div>
 
           <div class="col gap-1">
@@ -61,7 +63,7 @@ export function renderProgressView() {
               <span class="muted">Красный Мёрфи</span>
               <span class="tabular" style="font-weight:500;">${mastered.length} / 115</span>
             </div>
-            <div class="bar-track"><div class="bar-ice" style="width:${coursePct}%;"></div></div>
+            <div class="bar-track"><div class="bar-ice${barAnim}" style="width:${coursePct}%;"></div></div>
           </div>
         </div>
       </section>

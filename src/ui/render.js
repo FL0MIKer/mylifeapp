@@ -17,9 +17,16 @@ import {
   saveUnitProgress,
   createFreeChat,
   saveFreeChat,
+  getCurrentWeekType,
   DEFAULT_MODELS,
   initStore
 } from '../state/store.js';
+import {
+  initHistory,
+  pushRouteState,
+  popHistorySilently,
+  triggerBack
+} from '../state/history.js';
 import { exportBackupJSON, importBackupJSON, idbSet } from '../state/db.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { testApiKey, clearCooldowns } from '../services/gemini.js';
@@ -53,6 +60,108 @@ let chatDrafts = {}; // key -> unsent draft text
 let wasAskOpen = false;
 let wasScheduleOpen = false;
 let wasNewChatOpen = false;
+let lastRenderedView = null;
+let lastStudyTab = 'course';
+let lastScheduleWeek = null;
+let seenMsgIds = {}; // feedKey -> Set of ids
+let seenAskCount = 0;
+let pendingCloseTimer = null;
+let pendingCloseFlush = null;
+
+function flushPendingSheetClose() {
+  if (pendingCloseTimer) {
+    clearTimeout(pendingCloseTimer);
+    pendingCloseTimer = null;
+  }
+  if (pendingCloseFlush) {
+    const fn = pendingCloseFlush;
+    pendingCloseFlush = null;
+    fn();
+  }
+}
+
+function closeSheetAnimated(applyCloseFn) {
+  flushPendingSheetClose();
+  const root = document.getElementById('app');
+  const backdrop = root?.querySelector('.sheet-backdrop');
+  const sheet = root?.querySelector('.glass-sheet');
+  if (!backdrop || !sheet) {
+    applyCloseFn();
+    return;
+  }
+  backdrop.classList.remove('no-anim');
+  sheet.classList.remove('no-anim');
+  backdrop.classList.add('closing');
+  sheet.classList.add('closing');
+
+  pendingCloseFlush = applyCloseFn;
+  pendingCloseTimer = setTimeout(() => {
+    pendingCloseTimer = null;
+    const fn = pendingCloseFlush;
+    pendingCloseFlush = null;
+    if (fn) fn();
+  }, 175);
+}
+
+function currentRouteSnap(modal = null) {
+  return {
+    view: state.view,
+    studyTab: state.studyTab,
+    lessonId: state.activeLessonId,
+    chatId: state.activeChatId,
+    modal
+  };
+}
+
+export function initAppHistory() {
+  initHistory({
+    hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || newChatModalOpen),
+    isHome: () => state.view === 'day',
+    onExitArm: () => showToast('Нажмите «Назад» ещё раз для выхода', 'warn', 2100),
+    restoreRoute: (target, dir) => {
+      flushPendingSheetClose();
+
+      // Stepping back from scheduleEdit to schedule list
+      if (state.scheduleModalOpen && state.scheduleEditItem && target.modal === 'schedule') {
+        state.scheduleEditItem = null;
+        notify();
+        return;
+      }
+
+      const closingAnyModal =
+        (state.askOpen && target.modal !== 'ask') ||
+        (state.scheduleModalOpen && target.modal !== 'schedule' && target.modal !== 'scheduleEdit') ||
+        (newChatModalOpen && target.modal !== 'newChat');
+
+      const applyState = () => {
+        state.askOpen = target.modal === 'ask';
+        state.scheduleModalOpen = target.modal === 'schedule' || target.modal === 'scheduleEdit';
+        if (target.modal !== 'scheduleEdit') state.scheduleEditItem = null;
+        newChatModalOpen = target.modal === 'newChat';
+
+        const targetView = target.view || 'day';
+        if (target.studyTab) state.studyTab = target.studyTab;
+        if (target.lessonId != null) state.activeLessonId = Number(target.lessonId);
+        if (target.chatId != null) state.activeChatId = target.chatId;
+
+        if (state.view !== targetView) {
+          state.navTransition = dir === 'forward' ? 'forward' : 'back';
+          state.view = targetView;
+          notify();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        } else {
+          notify();
+        }
+      };
+
+      if (closingAnyModal && (target.view || 'day') === state.view) {
+        closeSheetAnimated(applyState);
+      } else {
+        applyState();
+      }
+    }
+  });
+}
 
 function getAskContext() {
   if (state.view === 'lesson') {
@@ -92,26 +201,50 @@ function getAskContext() {
   };
 }
 
-function renderDock() {
-  const isMain = state.view === 'day' || state.view === 'study' || state.view === 'progress';
-  if (!isMain) return '';
+export function renderDock() {
+  const dockRoot = document.getElementById('dock-root');
+  if (!dockRoot) return;
+  if (!state.ready) {
+    dockRoot.innerHTML = '';
+    return;
+  }
 
-  return `
-    <nav class="dock-wrap" aria-label="Навигация">
-      <div class="dock-capsule">
-        <button class="dock-tab ${state.view === 'day' ? 'active' : ''}" data-action="nav" data-view="day">День</button>
-        <button class="dock-tab ${state.view === 'study' ? 'active' : ''}" data-action="nav" data-view="study">Обучение</button>
-        <button class="dock-tab ${state.view === 'progress' ? 'active' : ''}" data-action="nav" data-view="progress">Прогресс</button>
-      </div>
-      <button class="ask-orb ask-orb-dock" data-action="open-ask" aria-label="Задать вопрос">?</button>
-    </nav>
-  `;
+  const isMain = state.view === 'day' || state.view === 'study' || state.view === 'progress';
+  const tabIdx = state.view === 'study' ? 1 : state.view === 'progress' ? 2 : 0;
+
+  let wrap = dockRoot.querySelector('.dock-wrap');
+  if (!wrap) {
+    dockRoot.innerHTML = `
+      <nav class="dock-wrap${isMain ? '' : ' dock-hidden'}" aria-label="Навигация">
+        <div class="dock-capsule">
+          <div class="dock-indicator" style="--tab-idx:${tabIdx};"></div>
+          <button class="dock-tab ${state.view === 'day' ? 'active' : ''}" data-action="nav" data-view="day">День</button>
+          <button class="dock-tab ${state.view === 'study' ? 'active' : ''}" data-action="nav" data-view="study">Обучение</button>
+          <button class="dock-tab ${state.view === 'progress' ? 'active' : ''}" data-action="nav" data-view="progress">Прогресс</button>
+        </div>
+        <button class="ask-orb ask-orb-dock" data-action="open-ask" aria-label="Задать вопрос">?</button>
+      </nav>
+    `;
+    return;
+  }
+
+  wrap.classList.toggle('dock-hidden', !isMain);
+  const indicator = wrap.querySelector('.dock-indicator');
+  if (indicator && isMain) {
+    indicator.style.setProperty('--tab-idx', String(tabIdx));
+  }
+  wrap.querySelectorAll('.dock-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === state.view);
+  });
 }
 
 function renderAskSheet(skipAnim = false) {
   if (!state.askOpen) return '';
   const ctx = getAskContext();
   const animCls = skipAnim ? ' no-anim' : '';
+  const prevCount = seenAskCount;
+  seenAskCount = state.askHistory.length;
+
   return `
     <div class="sheet-backdrop${animCls}" data-action="close-ask">
       <div class="glass-sheet${animCls}">
@@ -131,13 +264,17 @@ function renderAskSheet(skipAnim = false) {
         </div>
 
         <div id="askFeed" class="col gap-2" style="max-height:36dvh; overflow-y:auto; margin-bottom:12px;">
-          ${state.askHistory.map((m) => `
-            <div class="msg-wrap ${m.role}" style="max-width:92%;">
-              <div class="bubble ${m.role === 'ai' ? 'bubble-ai' : 'bubble-user'}" style="font-size:13px; padding:9px 12px;">${m.role === 'ai' ? formatSimpleMd(m.text) : esc(m.text)}</div>
-            </div>
-          `).join('')}
+          ${state.askHistory.map((m, idx) => {
+            const isNew = idx >= prevCount;
+            const popCls = isNew ? (m.role === 'ai' ? ' msg-new-ai' : ' msg-new-user') : '';
+            return `
+              <div class="msg-wrap ${m.role}${popCls}" style="max-width:92%;">
+                <div class="bubble ${m.role === 'ai' ? 'bubble-ai' : 'bubble-user'}" style="font-size:13px; padding:9px 12px;">${m.role === 'ai' ? formatSimpleMd(m.text) : esc(m.text)}</div>
+              </div>
+            `;
+          }).join('')}
           ${state.askBusy ? `
-            <div class="msg-wrap ai">
+            <div class="msg-wrap ai msg-new-ai">
               <div class="bubble bubble-ai"><div class="typing"><span></span><span></span><span></span></div></div>
             </div>
           ` : ''}
@@ -180,13 +317,31 @@ export function renderToast() {
     toastRoot.innerHTML = '';
     return;
   }
+  const existing = toastRoot.querySelector('.toast');
+  if (existing && Number(existing.dataset.toastId) === state.toast.id && state.toast.closing) {
+    existing.classList.add('closing');
+    return;
+  }
   const dotCls = state.toast.kind === 'err' ? 'dot-err' : state.toast.kind === 'warn' ? 'dot-warn' : 'dot-ok';
   toastRoot.innerHTML = `
-    <div class="glass toast">
+    <div class="glass toast${state.toast.closing ? ' closing' : ''}" data-toast-id="${state.toast.id || 0}">
       <span class="dot ${dotCls}"></span>
       <span>${esc(state.toast.message)}</span>
     </div>
   `;
+}
+
+function collectNewMsgIds(feedKey, msgs) {
+  const prev = seenMsgIds[feedKey];
+  const nextSet = new Set((msgs || []).map((m) => m.id));
+  const fresh = new Set();
+  if (prev) {
+    for (const id of nextSet) {
+      if (!prev.has(id)) fresh.add(id);
+    }
+  }
+  seenMsgIds[feedKey] = nextSet;
+  return fresh;
 }
 
 export function renderApp() {
@@ -195,6 +350,7 @@ export function renderApp() {
 
   if (!state.ready) {
     root.innerHTML = `<main class="screen" style="justify-content:center; align-items:center;"><div class="typing"><span></span><span></span><span></span></div></main>`;
+    renderDock();
     return;
   }
 
@@ -227,25 +383,95 @@ export function renderApp() {
   const skipAskAnim = wasAskOpen && state.askOpen;
   const skipNewChatAnim = wasNewChatOpen && newChatModalOpen;
 
+  const viewChanged = lastRenderedView !== null && lastRenderedView !== state.view;
+  const isFirstRender = lastRenderedView === null;
+  const navAnimMap = {
+    forward: ' screen-forward',
+    back: ' screen-back',
+    'tab-right': ' screen-tab-right',
+    'tab-left': ' screen-tab-left',
+    none: ''
+  };
+  const screenAnim = viewChanged ? (navAnimMap[state.navTransition] || '') : '';
+  const animCards = viewChanged || isFirstRender;
+  const headerAnim = viewChanged;
+  const stepAnim = state.stepTransition === 'next'
+    ? ' step-next'
+    : state.stepTransition === 'prev'
+      ? ' step-prev'
+      : '';
+
+  // Segmented control transitions
+  const studyTabChanged = !viewChanged && state.view === 'study' && lastStudyTab !== state.studyTab;
+  const prevStudySeg = studyTabChanged ? (lastStudyTab === 'chats' ? 1 : 0) : (state.studyTab === 'chats' ? 1 : 0);
+
+  const curViewingWeek = state.scheduleModalWeek || getCurrentWeekType();
+  const weekChanged = skipScheduleAnim && lastScheduleWeek !== null && lastScheduleWeek !== curViewingWeek;
+  const prevWeekSeg = weekChanged ? (lastScheduleWeek === 'lower' ? 1 : 0) : (curViewingWeek === 'lower' ? 1 : 0);
+
+  // Collect newly appended chat messages so only new bubbles animate
+  let newMsgIds = new Set();
+  if (state.view === 'lesson') {
+    const prog = getUnitProgress(state.activeLessonId);
+    newMsgIds = collectNewMsgIds(`unit-${state.activeLessonId}`, prog.dialogueMessages || []);
+  } else if (state.view === 'freechat') {
+    const chat = state.freeChats[state.activeChatId];
+    newMsgIds = collectNewMsgIds(`chat-${state.activeChatId}`, chat?.messages || []);
+  }
+
+  const viewOpts = {
+    skipScheduleAnim,
+    screenAnim,
+    animCards,
+    headerAnim,
+    stepAnim,
+    studyTabChanged,
+    prevStudySeg,
+    weekChanged,
+    prevWeekSeg,
+    newMsgIds,
+    composerEnter: viewChanged || state.stepTransition !== 'none'
+  };
+
   let mainHtml = '';
   switch (state.view) {
-    case 'day': mainHtml = renderDayView({ skipScheduleAnim }); break;
-    case 'study': mainHtml = renderStudyView(); break;
-    case 'lesson': mainHtml = renderLessonView(); break;
-    case 'freechat': mainHtml = renderChatView(); break;
-    case 'diagnostic': mainHtml = renderDiagnosticView(); break;
-    case 'drill': mainHtml = renderDrillView(); break;
-    case 'progress': mainHtml = renderProgressView(); break;
-    case 'settings': mainHtml = renderSettingsView(); break;
-    default: mainHtml = renderDayView({ skipScheduleAnim });
+    case 'day': mainHtml = renderDayView(viewOpts); break;
+    case 'study': mainHtml = renderStudyView(viewOpts); break;
+    case 'lesson': mainHtml = renderLessonView(viewOpts); break;
+    case 'freechat': mainHtml = renderChatView(viewOpts); break;
+    case 'diagnostic': mainHtml = renderDiagnosticView(viewOpts); break;
+    case 'drill': mainHtml = renderDrillView(viewOpts); break;
+    case 'progress': mainHtml = renderProgressView(viewOpts); break;
+    case 'settings': mainHtml = renderSettingsView(viewOpts); break;
+    default: mainHtml = renderDayView(viewOpts);
   }
 
   root.innerHTML = `
     ${mainHtml}
-    ${renderDock()}
     ${renderAskSheet(skipAskAnim)}
     ${renderNewChatModal(skipNewChatAnim)}
   `;
+
+  renderDock();
+
+  // Animate any segmented control pill smoothly to its target index on next frame
+  const segIndicators = root.querySelectorAll('.seg-indicator[data-seg-to]');
+  if (segIndicators.length) {
+    requestAnimationFrame(() => {
+      segIndicators.forEach((ind) => {
+        ind.style.setProperty('--seg-idx', ind.dataset.segTo);
+      });
+    });
+  }
+
+  // Consume one-shot transient animation flags
+  lastRenderedView = state.view;
+  lastStudyTab = state.studyTab;
+  lastScheduleWeek = state.scheduleModalOpen ? curViewingWeek : null;
+  state.navTransition = 'none';
+  state.stepTransition = 'none';
+  state.calAnimDir = null;
+  state.lastGymAnimDate = null;
 
   wasScheduleOpen = Boolean(state.view === 'day' && state.scheduleModalOpen);
   wasAskOpen = Boolean(state.askOpen);
@@ -305,8 +531,9 @@ export function renderApp() {
 // ============================================================
 export function bindEvents() {
   const root = document.getElementById('app');
+  const dockRoot = document.getElementById('dock-root');
 
-  root.addEventListener('click', async (e) => {
+  const handleActionClick = async (e) => {
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;
@@ -317,17 +544,29 @@ export function bindEvents() {
         return;
       }
 
+      if (action === 'go-back') {
+        const fallback = el.dataset.fallback || 'day';
+        const fallbackStudyTab = el.dataset.studyTab;
+        triggerBack(() => navigate(fallback, { studyTab: fallbackStudyTab, transition: 'back' }));
+        return;
+      }
+
       if (action === 'open-ask') {
+        flushPendingSheetClose();
         state.askOpen = true;
+        pushRouteState(currentRouteSnap('ask'));
         notify();
-        setTimeout(() => document.getElementById('askInput')?.focus(), 80);
+        setTimeout(() => document.getElementById('askInput')?.focus(), 140);
         return;
       }
 
       if (action === 'close-ask') {
         if (el.classList.contains('sheet-backdrop') && e.target !== el) return;
-        state.askOpen = false;
-        notify();
+        closeSheetAnimated(() => {
+          state.askOpen = false;
+          if (history.state?.modal === 'ask') popHistorySilently(1);
+          notify();
+        });
         return;
       }
 
@@ -354,35 +593,46 @@ export function bindEvents() {
       if (action === 'toggle-cal-expand') {
         state.calExpanded = !state.calExpanded;
         if (!state.calExpanded) state.calMonthOffset = 0;
+        state.calAnimDir = 'toggle';
         notify();
         return;
       }
 
       if (action === 'cal-prev') {
         state.calMonthOffset -= 1;
+        state.calAnimDir = 'prev';
         notify();
         return;
       }
 
       if (action === 'cal-next') {
-        if (state.calMonthOffset < 0) state.calMonthOffset += 1;
+        if (state.calMonthOffset < 0) {
+          state.calMonthOffset += 1;
+          state.calAnimDir = 'next';
+        }
         notify();
         return;
       }
 
       // Schedule Modal & Editor
       if (action === 'open-schedule-modal') {
+        flushPendingSheetClose();
         state.scheduleModalOpen = true;
         state.scheduleEditItem = null;
+        pushRouteState(currentRouteSnap('schedule'));
         notify();
         return;
       }
 
       if (action === 'close-schedule-modal') {
         if (el.classList.contains('sheet-backdrop') && e.target !== el) return;
-        state.scheduleModalOpen = false;
-        state.scheduleEditItem = null;
-        notify();
+        const popCount = history.state?.modal === 'scheduleEdit' ? 2 : history.state?.modal === 'schedule' ? 1 : 0;
+        closeSheetAnimated(() => {
+          state.scheduleModalOpen = false;
+          state.scheduleEditItem = null;
+          if (popCount > 0) popHistorySilently(popCount);
+          notify();
+        });
         return;
       }
 
@@ -407,6 +657,7 @@ export function bindEvents() {
 
       if (action === 'add-pair') {
         state.scheduleEditItem = { day: 1, week: 'both', start: '09:00', end: '10:35', title: '', kind: 'Практика', room: '' };
+        pushRouteState(currentRouteSnap('scheduleEdit'));
         notify();
         return;
       }
@@ -415,19 +666,28 @@ export function bindEvents() {
         const found = state.schedule.find((p) => p.id === el.dataset.id);
         if (found) {
           state.scheduleEditItem = { ...found };
+          pushRouteState(currentRouteSnap('scheduleEdit'));
           notify();
         }
         return;
       }
 
       if (action === 'cancel-edit-pair') {
-        state.scheduleEditItem = null;
-        notify();
+        if (history.state?.modal === 'scheduleEdit') {
+          triggerBack(() => {
+            state.scheduleEditItem = null;
+            notify();
+          });
+        } else {
+          state.scheduleEditItem = null;
+          notify();
+        }
         return;
       }
 
       if (action === 'delete-pair') {
         state.scheduleEditItem = null;
+        if (history.state?.modal === 'scheduleEdit') popHistorySilently(1);
         await deleteScheduleItem(el.dataset.id);
         showToast('Пара удалена');
         return;
@@ -455,6 +715,8 @@ export function bindEvents() {
         const uid = state.activeLessonId;
         const prog = getUnitProgress(uid);
         const content = getUnitContent(uid);
+        const prevStep = prog.step || 1;
+        state.stepTransition = s > prevStep ? 'next' : s < prevStep ? 'prev' : 'none';
         const patch = { step: s };
         if (prog.status === 'new') patch.status = 'in_progress';
         if (s === 4 && content && (!prog.dialogueMessages || prog.dialogueMessages.length === 0)) {
@@ -472,6 +734,7 @@ export function bindEvents() {
         notify();
         try {
           const generated = await generateUnitOnDemand(meta);
+          state.stepTransition = 'next';
           await saveUnitProgress(uid, { generatedContent: generated, status: 'in_progress', step: 1 });
           showToast(`Unit ${uid} собран`);
         } finally {
@@ -484,6 +747,7 @@ export function bindEvents() {
       if (action === 'warmup-next') {
         const uid = state.activeLessonId;
         const prog = getUnitProgress(uid);
+        state.stepTransition = 'next';
         await saveUnitProgress(uid, { warmupIdx: (prog.warmupIdx || 0) + 1 });
         return;
       }
@@ -531,15 +795,20 @@ export function bindEvents() {
 
       // Free Chats
       if (action === 'prompt-new-chat') {
+        flushPendingSheetClose();
         newChatModalOpen = true;
+        pushRouteState(currentRouteSnap('newChat'));
         notify();
         return;
       }
 
       if (action === 'close-new-chat') {
         if (el.classList.contains('sheet-backdrop') && e.target !== el) return;
-        newChatModalOpen = false;
-        notify();
+        closeSheetAnimated(() => {
+          newChatModalOpen = false;
+          if (history.state?.modal === 'newChat') popHistorySilently(1);
+          notify();
+        });
         return;
       }
 
@@ -605,6 +874,7 @@ export function bindEvents() {
       if (action === 'drill-next') {
         const sess = state.drillSession;
         if (!sess) return;
+        state.stepTransition = 'next';
         if (sess.idx + 1 >= sess.items.length) {
           sess.done = true;
         } else {
@@ -720,7 +990,10 @@ export function bindEvents() {
     } catch (err) {
       showToast(err.message || 'Ошибка', 'err');
     }
-  });
+  };
+
+  root.addEventListener('click', handleActionClick);
+  dockRoot?.addEventListener('click', handleActionClick);
 
   // Inputs (Search, API Keys, Backup File)
   root.addEventListener('input', async (e) => {
@@ -761,14 +1034,22 @@ export function bindEvents() {
     }
   });
 
-  // Escape closes any open modal/sheet
+  // Escape closes any open modal/sheet smoothly
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || newChatModalOpen)) {
-      state.askOpen = false;
-      state.scheduleModalOpen = false;
-      state.scheduleEditItem = null;
-      newChatModalOpen = false;
-      notify();
+      const popCount = history.state?.modal === 'scheduleEdit'
+        ? 2
+        : history.state?.modal
+          ? 1
+          : 0;
+      closeSheetAnimated(() => {
+        state.askOpen = false;
+        state.scheduleModalOpen = false;
+        state.scheduleEditItem = null;
+        newChatModalOpen = false;
+        if (popCount > 0) popHistorySilently(popCount);
+        notify();
+      });
     }
   });
 
@@ -795,6 +1076,7 @@ export function bindEvents() {
           return;
         }
         state.scheduleEditItem = null;
+        if (history.state?.modal === 'scheduleEdit') popHistorySilently(1);
         await saveScheduleItem({
           id: fd.get('pairId') || undefined,
           day: fd.get('day'),
@@ -1034,6 +1316,7 @@ async function submitDiagnosticAnswer(answer) {
   if (sess.idx + 1 < DIAGNOSTIC_PROMPTS.length) {
     chatDrafts[`diag-${sess.idx}`] = '';
     sess.idx += 1;
+    state.stepTransition = 'next';
     notify();
     return;
   }

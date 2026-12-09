@@ -4,18 +4,21 @@ import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
 
 const STEP_LABELS = ['Проверка', 'Правило', 'Прогрев', 'Диалог'];
 
-export function renderLessonView() {
+export function renderLessonView(opts = {}) {
   const unitId = state.activeLessonId || state.meta.activeUnitId || 15;
   const meta = getUnitMeta(unitId) || { id: unitId, title: `Unit ${unitId}`, ru: '' };
   const prog = getUnitProgress(unitId);
   const content = getUnitContent(unitId);
   const step = prog.step || 1;
+  const mainAnimCls = opts.screenAnim || opts.stepAnim || '';
+  const headerAnimCls = opts.headerAnim ? ' header-enter' : '';
+  const newMsgIds = opts.newMsgIds || new Set();
 
   // Header with relocated "?" orb in top-right
   const headerHtml = `
-    <header class="chat-header">
+    <header class="chat-header${headerAnimCls}">
       <div class="row-between" style="margin-bottom:10px;">
-        <button class="btn-icon" data-action="nav" data-view="${esc(state.returnViews?.lesson || 'study')}" aria-label="Назад">←</button>
+        <button class="btn-icon" data-action="go-back" data-fallback="${esc(state.returnViews?.lesson || 'study')}" aria-label="Назад">←</button>
         <div class="col min-w-0" style="text-align:center; flex:1;">
           <div class="truncate" style="font-size:14px; font-weight:600;">Unit ${meta.id} · ${esc(meta.title)}</div>
           <div class="muted" style="font-size:11px;">Шаг ${step} из 4 · ${STEP_LABELS[step - 1]}</div>
@@ -38,7 +41,7 @@ export function renderLessonView() {
   if (!content) {
     return `
       ${headerHtml}
-      <main class="screen" style="padding-top:20px;">
+      <main class="screen${mainAnimCls}" style="padding-top:20px;">
         <section class="glass card-pad col gap-3">
           <div class="title-md">Unit ${meta.id} · ${esc(meta.title)}</div>
           <div class="muted" style="font-size:13.5px;">${esc(meta.ru)}</div>
@@ -55,7 +58,7 @@ export function renderLessonView() {
     const fb = prog.checkFeedback;
     return `
       ${headerHtml}
-      <main class="screen" style="padding-top:16px;">
+      <main class="screen${mainAnimCls}" style="padding-top:16px;">
         <section class="glass card-pad col gap-3">
           <div class="kicker ice">Шаг 1 · Проверка до правила</div>
           <div class="glass-inset card-pad-sm" style="font-size:15px; font-weight:500;">
@@ -78,14 +81,14 @@ export function renderLessonView() {
           </form>
 
           ${fb ? `
-            <div class="glass-inset card-pad-sm col gap-2">
+            <div class="glass-inset card-pad-sm col gap-2 reveal-up">
               <div class="row gap-2">
                 <span class="dot ${fb.correct ? 'dot-ok' : 'dot-warn'}"></span>
                 <span style="font-size:13.5px; font-weight:500;">${esc(fb.better || '')}</span>
               </div>
               <div class="muted" style="font-size:12.5px;">${esc(fb.feedbackRu || '')}</div>
             </div>
-            <button class="btn-primary w-full" data-action="lesson-step" data-step="2">Разобрать правило →</button>
+            <button class="btn-primary w-full reveal-up" data-action="lesson-step" data-step="2">Разобрать правило →</button>
           ` : ''}
         </section>
       </main>
@@ -96,7 +99,7 @@ export function renderLessonView() {
   if (step === 2) {
     return `
       ${headerHtml}
-      <main class="screen" style="padding-top:16px;">
+      <main class="screen${mainAnimCls}" style="padding-top:16px;">
         <section class="glass card-pad col gap-3">
           <div class="kicker ice">Шаг 2 · Суть правила</div>
           <div class="title-md">${esc(content.essence)}</div>
@@ -150,7 +153,7 @@ export function renderLessonView() {
 
     return `
       ${headerHtml}
-      <main class="screen" style="padding-top:16px;">
+      <main class="screen${mainAnimCls}" style="padding-top:16px;">
         <section class="glass card-pad col gap-3">
           <div class="row-between">
             <span class="kicker ice">Шаг 3 · Прогрев</span>
@@ -174,7 +177,7 @@ export function renderLessonView() {
           </form>
 
           ${latest ? `
-            <div class="glass-inset card-pad-sm col gap-2">
+            <div class="glass-inset card-pad-sm col gap-2 reveal-up">
               <div class="row gap-2">
                 <span class="dot ${latest.passed ? 'dot-ok' : 'dot-warn'}"></span>
                 <span style="font-size:13.5px; font-weight:500;">${esc(latest.better || '')}</span>
@@ -182,9 +185,9 @@ export function renderLessonView() {
               <div class="muted" style="font-size:12.5px;">${esc(latest.feedbackRu || '')}</div>
             </div>
             ${idx + 1 < warmups.length ? `
-              <button class="btn-primary w-full" data-action="warmup-next">Следующая фраза →</button>
+              <button class="btn-primary w-full reveal-up" data-action="warmup-next">Следующая фраза →</button>
             ` : `
-              <button class="btn-primary w-full" data-action="lesson-step" data-step="4">Начать живой диалог →</button>
+              <button class="btn-primary w-full reveal-up" data-action="lesson-step" data-step="4">Начать живой диалог →</button>
             `}
           ` : ''}
         </section>
@@ -205,10 +208,11 @@ export function renderLessonView() {
     ? prog.dialogueMessages
     : [{ id: 'open', role: 'ai', text: dlg.openingLine, ts: Date.now() }];
   const userTurns = messages.filter((m) => m.role === 'user').length;
+  const composerCls = `composer-wrap${state.askOpen ? ' composer-hidden' : ''}${opts.composerEnter ? ' composer-enter' : ''}`;
 
   return `
     ${headerHtml}
-    <main class="screen chat-screen" style="padding-top:12px;">
+    <main class="screen chat-screen${mainAnimCls}" style="padding-top:12px;">
       <!-- Slim Goal Tracker -->
       <div class="glass-inset card-pad-sm col gap-2">
         <div class="row-between" style="font-size:11.5px;">
@@ -224,7 +228,7 @@ export function renderLessonView() {
       </div>
 
       ${prog.summary ? `
-        <section class="glass card-pad col gap-2">
+        <section class="glass card-pad col gap-2 reveal-up">
           <div class="row-between">
             <div class="row gap-2">
               <span class="dot ${prog.summary.verdict === 'mastered' ? 'dot-ok' : 'dot-warn'}"></span>
@@ -243,16 +247,17 @@ export function renderLessonView() {
       <!-- Chat Feed -->
       <div id="chatFeed" class="chat-feed">
         ${messages.map((m) => {
+          const isNew = newMsgIds.has(m.id);
           if (m.role === 'ai') {
             return `
-              <div class="msg-wrap ai">
+              <div class="msg-wrap ai${isNew ? ' msg-new-ai' : ''}">
                 <div class="bubble bubble-ai">${esc(m.text)}</div>
               </div>
             `;
           }
           const expanded = Boolean(state.expandedFixes[m.id]);
           return `
-            <div class="msg-wrap user">
+            <div class="msg-wrap user${isNew ? ' msg-new-user' : ''}">
               <div class="bubble bubble-user">${esc(m.text)}</div>
               ${renderFixChip(m.id, m.correction, expanded)}
             </div>
@@ -260,7 +265,7 @@ export function renderLessonView() {
         }).join('')}
 
         ${state.busy ? `
-          <div class="msg-wrap ai">
+          <div class="msg-wrap ai msg-new-ai">
             <div class="bubble bubble-ai"><div class="typing"><span></span><span></span><span></span></div></div>
           </div>
         ` : ''}
@@ -268,7 +273,7 @@ export function renderLessonView() {
     </main>
 
     <!-- Sticky Bottom Composer -->
-    <div class="composer-wrap"${state.askOpen ? ' style="visibility:hidden; pointer-events:none;"' : ''}>
+    <div class="${composerCls}">
       <form id="unitChatForm" class="composer-box">
         <textarea
           id="unitChatInput"

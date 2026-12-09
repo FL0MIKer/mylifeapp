@@ -112,9 +112,14 @@ function renderChatsTab() {
   `;
 }
 
-export function renderStudyView() {
+export function renderStudyView(opts = {}) {
+  const segTo = state.studyTab === 'chats' ? 1 : 0;
+  const segFrom = typeof opts.prevStudySeg === 'number' ? opts.prevStudySeg : segTo;
+  const screenCls = `screen${opts.screenAnim || ''}`;
+  const contentCls = opts.studyTabChanged ? 'col gap-3 tab-fade' : 'col gap-3';
+
   return `
-    <main class="screen">
+    <main class="${screenCls}">
       <header class="screen-header">
         <div>
           <div class="kicker">Английский</div>
@@ -124,11 +129,14 @@ export function renderStudyView() {
       </header>
 
       <div class="seg-wrap">
+        <div class="seg-indicator" style="--seg-idx:${segFrom};" data-seg-to="${segTo}"></div>
         <button class="seg-btn ${state.studyTab === 'course' ? 'active' : ''}" data-action="study-tab" data-tab="course">Курс (115)</button>
         <button class="seg-btn ${state.studyTab === 'chats' ? 'active' : ''}" data-action="study-tab" data-tab="chats">Свободные чаты</button>
       </div>
 
-      ${state.studyTab === 'course' ? renderCourseTab() : renderChatsTab()}
+      <div class="${contentCls}">
+        ${state.studyTab === 'course' ? renderCourseTab() : renderChatsTab()}
+      </div>
     </main>
   `;
 }

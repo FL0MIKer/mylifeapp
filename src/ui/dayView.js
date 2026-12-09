@@ -104,13 +104,14 @@ function renderMiniCalendar(now) {
       const act = state.activity[key] || {};
       const isToday = key === todayStr;
       const isFuture = key > todayStr;
+      const popGym = state.lastGymAnimDate === key ? ' dot-pop' : '';
       cellsHtml += `
         <button class="cal-cell ${isToday ? 'today' : ''} ${isFuture ? 'future' : ''}"
           ${isFuture ? 'disabled' : `data-action="toggle-gym-date" data-date="${key}"`}>
           <span class="tabular" style="line-height:1;">${d}</span>
           <span class="cal-dots">
             ${act.english ? '<span class="dot dot-sm dot-ice"></span>' : ''}
-            ${act.gym ? '<span class="dot dot-sm dot-ok"></span>' : ''}
+            ${act.gym ? `<span class="dot dot-sm dot-ok${popGym}"></span>` : ''}
           </span>
         </button>
       `;
@@ -126,18 +127,28 @@ function renderMiniCalendar(now) {
       const act = state.activity[key] || {};
       const isToday = key === todayStr;
       const isFuture = key > todayStr;
+      const popGym = state.lastGymAnimDate === key ? ' dot-pop' : '';
       cellsHtml += `
         <button class="cal-cell ${isToday ? 'today' : ''} ${isFuture ? 'future' : ''}"
           ${isFuture ? 'disabled' : `data-action="toggle-gym-date" data-date="${key}"`}>
           <span class="tabular" style="line-height:1;">${cellDate.getDate()}</span>
           <span class="cal-dots">
             ${act.english ? '<span class="dot dot-sm dot-ice"></span>' : ''}
-            ${act.gym ? '<span class="dot dot-sm dot-ok"></span>' : ''}
+            ${act.gym ? `<span class="dot dot-sm dot-ok${popGym}"></span>` : ''}
           </span>
         </button>
       `;
     }
   }
+
+  const calAnimCls = state.calAnimDir === 'prev'
+    ? ' cal-anim-prev'
+    : state.calAnimDir === 'next'
+      ? ' cal-anim-next'
+      : state.calAnimDir === 'toggle'
+        ? ' cal-anim-toggle'
+        : '';
+  const todayPopCls = state.lastGymAnimDate === todayStr ? ' dot-pop' : '';
 
   return `
     <section class="glass card-pad">
@@ -145,7 +156,7 @@ function renderMiniCalendar(now) {
         <div class="row gap-2 min-w-0" style="flex-wrap:nowrap;">
           <button class="row gap-1 title-sm" style="white-space:nowrap;" data-action="toggle-cal-expand">
             <span>${esc(monthNameRu(month))}</span>
-            <span class="muted" style="font-size:11px;">${state.calExpanded ? '▴' : '▾'}</span>
+            <span class="muted cal-chevron${state.calExpanded ? '' : ' collapsed'}">▴</span>
           </button>
           ${state.calExpanded ? `
             <div class="row gap-1" style="flex-shrink:0;">
@@ -160,69 +171,74 @@ function renderMiniCalendar(now) {
         </div>
 
         <button class="${gymToday ? 'ice-pill' : 'glass-pill'} badge" style="padding:6px 12px; font-size:12px; white-space:nowrap; flex-shrink:0;" data-action="toggle-gym-date" data-date="${todayStr}">
-          ${gymToday ? '<span class="dot dot-ok"></span>Зал' : '+ Зал'}
+          ${gymToday ? `<span class="dot dot-ok${todayPopCls}"></span>Зал` : '+ Зал'}
         </button>
       </div>
 
       <div class="cal-grid" style="margin-bottom:4px;">
         ${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((d) => `<div class="cal-head">${d}</div>`).join('')}
       </div>
-      <div class="cal-grid">
+      <div class="cal-grid${calAnimCls}">
         ${cellsHtml}
       </div>
     </section>
   `;
 }
 
-export function renderScheduleModal(skipAnim = false) {
+export function renderScheduleModal(opts = {}) {
   if (!state.scheduleModalOpen) return '';
   const currentWeek = getCurrentWeekType();
   const viewingWeek = state.scheduleModalWeek || currentWeek;
   const editing = state.scheduleEditItem;
-  const animCls = skipAnim ? ' no-anim' : '';
+  const animCls = opts.skipScheduleAnim ? ' no-anim' : '';
+  const segTo = viewingWeek === 'lower' ? 1 : 0;
+  const segFrom = typeof opts.prevWeekSeg === 'number' ? opts.prevWeekSeg : segTo;
+  const weekChangedCls = opts.weekChanged ? ' tab-fade' : '';
 
   if (editing) {
     return `
       <div class="sheet-backdrop${animCls}" data-action="close-schedule-modal">
         <div class="glass-sheet${animCls}">
           <div class="sheet-handle"></div>
-          <div class="row-between" style="margin-bottom:14px;">
-            <div class="title-md">${editing.id ? 'Изменить пару' : 'Новая пара'}</div>
-            <button type="button" class="muted" style="font-size:13px;" data-action="cancel-edit-pair">Назад</button>
+          <div class="reveal-up">
+            <div class="row-between" style="margin-bottom:14px;">
+              <div class="title-md">${editing.id ? 'Изменить пару' : 'Новая пара'}</div>
+              <button type="button" class="muted" style="font-size:13px;" data-action="cancel-edit-pair">Назад</button>
+            </div>
+
+            <form id="pairForm" class="col gap-3">
+              <input type="hidden" name="pairId" value="${esc(editing.id || '')}" />
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <select class="field" name="day">
+                  ${[1, 2, 3, 4, 5, 6].map((d) => `<option value="${d}" ${Number(editing.day) === d ? 'selected' : ''}>${DAY_NAMES[d]}</option>`).join('')}
+                </select>
+                <select class="field" name="week">
+                  <option value="both" ${editing.week === 'both' ? 'selected' : ''}>Обе недели</option>
+                  <option value="upper" ${editing.week === 'upper' ? 'selected' : ''}>Верхняя</option>
+                  <option value="lower" ${editing.week === 'lower' ? 'selected' : ''}>Нижняя</option>
+                </select>
+              </div>
+
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <input class="field tabular" name="start" type="time" value="${esc(editing.start || '09:00')}" required />
+                <input class="field tabular" name="end" type="time" value="${esc(editing.end || '10:35')}" required />
+              </div>
+
+              <input class="field" name="title" placeholder="Предмет" value="${esc(editing.title || '')}" required />
+
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <select class="field" name="kind">
+                  ${['Лекция', 'Практика', 'Лабораторная'].map((k) => `<option value="${k}" ${editing.kind === k ? 'selected' : ''}>${k}</option>`).join('')}
+                </select>
+                <input class="field" name="room" placeholder="Аудитория" value="${esc(editing.room || '')}" />
+              </div>
+
+              <div class="row gap-2" style="margin-top:4px;">
+                ${editing.id ? `<button type="button" class="btn-secondary" style="color:var(--dot-err);" data-action="delete-pair" data-id="${esc(editing.id)}">Удалить</button>` : ''}
+                <button type="submit" class="btn-primary" style="flex:1;">Сохранить</button>
+              </div>
+            </form>
           </div>
-
-          <form id="pairForm" class="col gap-3">
-            <input type="hidden" name="pairId" value="${esc(editing.id || '')}" />
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <select class="field" name="day">
-                ${[1, 2, 3, 4, 5, 6].map((d) => `<option value="${d}" ${Number(editing.day) === d ? 'selected' : ''}>${DAY_NAMES[d]}</option>`).join('')}
-              </select>
-              <select class="field" name="week">
-                <option value="both" ${editing.week === 'both' ? 'selected' : ''}>Обе недели</option>
-                <option value="upper" ${editing.week === 'upper' ? 'selected' : ''}>Верхняя</option>
-                <option value="lower" ${editing.week === 'lower' ? 'selected' : ''}>Нижняя</option>
-              </select>
-            </div>
-
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <input class="field tabular" name="start" type="time" value="${esc(editing.start || '09:00')}" required />
-              <input class="field tabular" name="end" type="time" value="${esc(editing.end || '10:35')}" required />
-            </div>
-
-            <input class="field" name="title" placeholder="Предмет" value="${esc(editing.title || '')}" required />
-
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <select class="field" name="kind">
-                ${['Лекция', 'Практика', 'Лабораторная'].map((k) => `<option value="${k}" ${editing.kind === k ? 'selected' : ''}>${k}</option>`).join('')}
-              </select>
-              <input class="field" name="room" placeholder="Аудитория" value="${esc(editing.room || '')}" />
-            </div>
-
-            <div class="row gap-2" style="margin-top:4px;">
-              ${editing.id ? `<button type="button" class="btn-secondary" style="color:var(--dot-err);" data-action="delete-pair" data-id="${esc(editing.id)}">Удалить</button>` : ''}
-              <button type="submit" class="btn-primary" style="flex:1;">Сохранить</button>
-            </div>
-          </form>
         </div>
       </div>
     `;
@@ -240,6 +256,7 @@ export function renderScheduleModal(skipAnim = false) {
         </div>
 
         <div class="seg-wrap" style="margin-bottom:10px;">
+          <div class="seg-indicator" style="--seg-idx:${segFrom};" data-seg-to="${segTo}"></div>
           <button class="seg-btn ${viewingWeek === 'upper' ? 'active' : ''}" data-action="view-week" data-week="upper">Верхняя${currentWeek === 'upper' ? ' · сейчас' : ''}</button>
           <button class="seg-btn ${viewingWeek === 'lower' ? 'active' : ''}" data-action="view-week" data-week="lower">Нижняя${currentWeek === 'lower' ? ' · сейчас' : ''}</button>
         </div>
@@ -249,7 +266,7 @@ export function renderScheduleModal(skipAnim = false) {
           <button class="muted" style="font-size:12px;" data-action="reset-schedule">Сброс БЭН-26-6-2</button>
         </div>
 
-        <div class="col gap-3">
+        <div class="col gap-3${weekChangedCls}">
           ${[1, 2, 3, 4, 5, 6].map((dayNum) => {
             const list = getDaySchedule(dayNum, viewingWeek);
             return `
@@ -286,9 +303,10 @@ export function renderDayView(opts = {}) {
   const unitMeta = getUnitMeta(unitId) || { id: 15, title: 'I have done' };
   const prog = getUnitProgress(unitId);
   const pct = Math.min(100, Math.round((prog.step / 4) * 100));
+  const screenCls = `screen${opts.screenAnim || ''}${opts.animCards ? ' anim-cards' : ''}`;
 
   return `
-    <main class="screen">
+    <main class="${screenCls}">
       <header class="screen-header">
         <div>
           <div class="kicker">${esc(dayLabel)} · ${esc(weekLabel)}</div>
@@ -308,7 +326,7 @@ export function renderDayView(opts = {}) {
         </div>
         <div class="title-md">${esc(unitMeta.title)}</div>
         <div class="bar-track" style="margin:12px 0 14px;">
-          <div class="bar-ice" style="width:${pct}%;"></div>
+          <div class="bar-ice${opts.animCards ? ' bar-grow' : ''}" style="width:${pct}%;"></div>
         </div>
         <button class="btn-primary w-full" data-action="open-unit" data-unit="${unitMeta.id}">
           ${prog.status === 'new' ? 'Начать урок →' : 'Продолжить урок →'}
@@ -318,6 +336,6 @@ export function renderDayView(opts = {}) {
       ${renderScheduleCard(now)}
       ${renderMiniCalendar(now)}
     </main>
-    ${renderScheduleModal(Boolean(opts.skipScheduleAnim))}
+    ${renderScheduleModal(opts)}
   `;
 }

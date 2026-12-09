@@ -1,16 +1,17 @@
 import { state } from '../state/store.js';
 import { esc } from './utils.js';
 
-export function renderSettingsView() {
+export function renderSettingsView(opts = {}) {
   const keys = state.meta.apiKeys || ['', '', ''];
   const configuredCount = keys.filter((k) => (k || '').trim().length > 0).length;
   const models = state.meta.models || [];
   const runtime = state.runtimeAI;
+  const screenCls = `screen${opts.screenAnim || ''}${opts.animCards ? ' anim-cards' : ''}`;
 
   return `
-    <main class="screen" style="padding-bottom:calc(36px + var(--safe-bottom));">
+    <main class="${screenCls}" style="padding-bottom:calc(36px + var(--safe-bottom));">
       <header class="screen-header">
-        <button class="btn-icon" data-action="nav" data-view="${esc(state.returnViews?.settings || 'day')}" aria-label="Назад">←</button>
+        <button class="btn-icon" data-action="go-back" data-fallback="${esc(state.returnViews?.settings || 'day')}" aria-label="Назад">←</button>
         <div class="title-sm" style="font-size:15px;">Настройки</div>
         <div style="width:36px;"></div>
       </header>

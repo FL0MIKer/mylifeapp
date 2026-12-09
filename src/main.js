@@ -1,7 +1,8 @@
 import { initStore, subscribe, subscribeToast } from './state/store.js';
-import { renderApp, renderToast, bindEvents } from './ui/render.js';
+import { renderApp, renderToast, bindEvents, initAppHistory } from './ui/render.js';
 
 async function bootstrap() {
+  initAppHistory();
   subscribe(renderApp);
   subscribeToast(renderToast);
   bindEvents();
