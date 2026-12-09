@@ -45,7 +45,7 @@ export function renderSettingsView(opts = {}) {
                   type="password"
                   autocomplete="off"
                   spellcheck="false"
-                  placeholder="Ключ ${i + 1} (AQ.… / AIza…)"
+                  placeholder="Ключ ${i + 1}"
                   value="${esc(val)}"
                   data-action="key-input"
                   data-idx="${i}"
@@ -64,7 +64,7 @@ export function renderSettingsView(opts = {}) {
             type="url"
             autocomplete="off"
             spellcheck="false"
-            placeholder="Прокси URL (пусто = напрямую)"
+            placeholder="Прокси URL"
             value="${esc(state.meta.proxyUrl || '')}"
             data-action="proxy-input"
           />
@@ -97,7 +97,7 @@ export function renderSettingsView(opts = {}) {
         </div>
 
         <form id="addModelForm" class="row gap-2">
-          <input class="field mono" name="model" style="font-size:12px; padding:9px 11px;" placeholder="Модель, напр. gemini-2.5-flash" />
+          <input class="field mono" name="model" style="font-size:12px; padding:9px 11px;" placeholder="Название модели" />
           <button type="submit" class="btn-secondary" style="padding:9px 13px; font-size:12px;">+</button>
         </form>
       </section>

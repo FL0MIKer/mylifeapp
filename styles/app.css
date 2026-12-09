@@ -270,10 +270,16 @@ button.pair-row:active {
 }
 textarea.field {
   resize: none;
+  padding: 12px 13px;
   min-height: 46px;
   max-height: 220px;
   overflow-y: hidden;
   line-height: 1.44;
+}
+textarea.field::placeholder {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Lesson 4-step bar */
@@ -409,7 +415,12 @@ textarea.field {
   overflow-y: hidden;
   resize: none;
 }
-.composer-input::placeholder { color: var(--text-muted); }
+.composer-input::placeholder {
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .send-btn {
   width: 34px;

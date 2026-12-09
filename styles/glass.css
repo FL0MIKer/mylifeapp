@@ -190,8 +190,9 @@ button.ice-pill:active {
   align-items: center;
   justify-content: center;
   background: var(--glass-inset-bg);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  color: var(--text-muted);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: var(--text-secondary);
+  font-size: 16px;
   transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 

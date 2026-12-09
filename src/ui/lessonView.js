@@ -62,7 +62,7 @@ export function renderLessonView(opts = {}) {
         <section class="glass card-pad col gap-3">
           <div class="kicker ice">Шаг 1 · Проверка до правила</div>
           <div class="glass-inset card-pad-sm" style="font-size:15px; font-weight:500;">
-            «${esc(content.checkPromptRu)}»
+            ${esc(content.checkPromptRu)}
           </div>
 
           <form id="step1Form" class="col gap-2">
@@ -72,7 +72,6 @@ export function renderLessonView(opts = {}) {
               enterkeyhint="enter"
               name="answer"
               data-draft-key="step1-${unitId}"
-              placeholder="Переведи на английский, как чувствуешь…"
               ${state.busy ? 'disabled' : ''}
             >${esc(prog.checkAnswer || '')}</textarea>
             <div class="row gap-2">
@@ -164,7 +163,7 @@ export function renderLessonView(opts = {}) {
           </div>
 
           <div class="glass-inset card-pad-sm" style="font-size:15px; font-weight:500;">
-            «${esc(currentPrompt)}»
+            ${esc(currentPrompt)}
           </div>
 
           <form id="step3Form" class="col gap-2">
@@ -174,7 +173,6 @@ export function renderLessonView(opts = {}) {
               enterkeyhint="enter"
               name="answer"
               data-draft-key="step3-${unitId}-${idx}"
-              placeholder="Напиши перевод на английском…"
               ${state.busy ? 'disabled' : ''}
             >${esc(latest?.answer || '')}</textarea>
             <button type="submit" class="btn-primary w-full" ${state.busy ? 'disabled' : ''}>
@@ -295,7 +293,7 @@ export function renderLessonView(opts = {}) {
             enterkeyhint="enter"
             name="message"
             data-draft-key="unit-${unitId}"
-            placeholder="Напиши ответ на английском…"
+            placeholder="Сообщение"
           ></textarea>
           <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">↑</button>
         </form>

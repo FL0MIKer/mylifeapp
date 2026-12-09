@@ -337,7 +337,7 @@ function renderAskSheet(skipAnim = false) {
             enterkeyhint="enter"
             name="question"
             data-draft-key="ask-quick"
-            placeholder="Спроси по грамматике или слову…"
+            placeholder="Вопрос"
             autocomplete="off"
             ${state.askBusy ? 'disabled' : ''}
           ></textarea>
@@ -357,8 +357,8 @@ function renderNewChatModal(skipAnim = false) {
         <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
         <div class="title-md" style="margin-bottom:14px;">Новый диалог</div>
         <form id="newChatForm" class="col gap-3">
-          <input class="field" name="title" placeholder="Название ветки (напр. Спорт и режим)" required />
-          <input class="field" name="topic" placeholder="О чём поговорить (необязательно)" />
+          <input class="field" name="title" placeholder="Название" required />
+          <input class="field" name="topic" placeholder="Тема" />
           <div class="row gap-2">
             <button type="button" class="btn-secondary" data-action="close-new-chat">Отмена</button>
             <button type="submit" class="btn-primary" style="flex:1;">Создать</button>

@@ -112,10 +112,10 @@ export function renderDiagnosticView(opts = {}) {
           ${sess.idx > 0 ? `<button type="button" class="muted" style="font-size:11.5px;" data-action="reset-diagnostic">Заново</button>` : ''}
         </div>
         <div class="glass-inset card-pad-sm" style="font-size:15.5px; font-weight:500;">
-          «${esc(item.ru)}»
+          ${esc(item.ru)}
         </div>
         <form id="diagForm" class="col gap-2">
-          <textarea class="field" rows="1" enterkeyhint="enter" name="answer" data-draft-key="diag-${sess.idx}" placeholder="Напиши перевод на английском…" ${state.busy ? 'disabled' : ''}></textarea>
+          <textarea class="field" rows="1" enterkeyhint="enter" name="answer" data-draft-key="diag-${sess.idx}" ${state.busy ? 'disabled' : ''}></textarea>
           <div class="row gap-2">
             <button type="button" class="btn-secondary" data-action="diag-skip" ${state.busy ? 'disabled' : ''}>Не знаю</button>
             <button type="submit" class="btn-primary" style="flex:1;" ${state.busy ? 'disabled' : ''}>
@@ -193,10 +193,10 @@ export function renderDrillView(opts = {}) {
       <section class="glass card-pad col gap-3">
         <div class="kicker ice">${esc(item.errorTag)}</div>
         <div class="glass-inset card-pad-sm" style="font-size:15px; font-weight:500;">
-          «${esc(item.ru)}»
+          ${esc(item.ru)}
         </div>
         <form id="drillForm" class="col gap-2">
-          <textarea class="field" rows="1" enterkeyhint="enter" name="answer" data-draft-key="drill-${sess.idx}" placeholder="Напиши перевод…" ${state.busy ? 'disabled' : ''}>${esc(latest?.answer || '')}</textarea>
+          <textarea class="field" rows="1" enterkeyhint="enter" name="answer" data-draft-key="drill-${sess.idx}" ${state.busy ? 'disabled' : ''}>${esc(latest?.answer || '')}</textarea>
           <button type="submit" class="btn-primary w-full" ${state.busy ? 'disabled' : ''}>
             ${state.busy ? 'Проверяю…' : 'Проверить'}
           </button>

@@ -90,7 +90,7 @@ export function renderChatView(opts = {}) {
             enterkeyhint="enter"
             name="message"
             data-draft-key="chat-${esc(chat.id)}"
-            placeholder="Сообщение на английском…"
+            placeholder="Сообщение"
           ></textarea>
           <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">↑</button>
         </form>

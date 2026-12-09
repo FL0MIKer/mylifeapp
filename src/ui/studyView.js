@@ -74,7 +74,7 @@ function renderCourseTab() {
       id="courseSearchInput"
       class="field"
       type="search"
-      placeholder="Поиск по 115 темам…"
+      placeholder="Поиск"
       value="${esc(state.courseSearch)}"
       data-action="course-search"
     />
