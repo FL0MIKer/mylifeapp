@@ -51,16 +51,36 @@ async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMod
   }
 
   let res;
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-  } catch {
-    const netErr = new Error('Нет соединения с Google AI. Проверь интернет и VPN.');
-    netErr.code = 'NETWORK';
-    throw netErr;
+  const payload = JSON.stringify(body);
+  // Auto-retry once on transient mobile/VPN idle socket drop before failing
+  for (let netTry = 0; netTry < 2; netTry++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 45000);
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      break;
+    } catch (e) {
+      clearTimeout(timer);
+      if (e && e.name === 'AbortError') {
+        const tErr = new Error('Сервер Gemini не ответил вовремя (таймаут). Попробуй ещё раз.');
+        tErr.code = 'TIMEOUT';
+        throw tErr;
+      }
+      if (netTry === 0) {
+        await new Promise((r) => setTimeout(r, 900));
+        continue;
+      }
+      const netErr = new Error('Нет связи с Google AI API. Если VPN включён, проверь что Chrome/Prism идёт через VPN.');
+      netErr.code = 'NETWORK';
+      throw netErr;
+    }
   }
 
   let data = null;
@@ -147,18 +167,15 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
         } catch (err) {
           lastError = err;
 
-          if (err.code === 'NETWORK') {
+          if (err.code === 'NETWORK' || err.code === 'TIMEOUT') {
             throw err;
           }
 
           const lowMsg = (err.rawMessage || err.message || '').toLowerCase();
 
-          // Geo-block check (Russia without VPN)
-          if (err.status === 400 && lowMsg.includes('location')) {
-            throw new Error('Google AI недоступен с текущего IP — включи VPN');
-          }
-          if (err.status === 403 && lowMsg.includes('location')) {
-            throw new Error('Google AI недоступен с текущего IP — включи VPN');
+          // Geo-block check (API blocks Russia and some VPN regions stricter than consumer gemini.google.com)
+          if ((err.status === 400 || err.status === 403) && (lowMsg.includes('location') || lowMsg.includes('region') || lowMsg.includes('country'))) {
+            throw new Error('Google AI API не работает с этой страной VPN — переключи VPN (напр. США/Нидерланды).');
           }
 
           // Rate limit / Quota exhausted -> rotate to next key on SAME model first!

@@ -17,6 +17,8 @@ import {
   saveUnitProgress,
   createFreeChat,
   saveFreeChat,
+  saveDiagnosticSession,
+  saveDrillSession,
   getCurrentWeekType,
   DEFAULT_MODELS,
   initStore
@@ -825,13 +827,33 @@ export function bindEvents() {
         return;
       }
 
-      // Diagnostic & Error Drill
+      // Diagnostic & Error Drill (auto-resumes saved progress from IndexedDB!)
       if (action === 'start-diagnostic') {
+        const existing = state.diagnosticSession;
+        const canResume = existing && !existing.result && ((existing.answers || []).length > 0 || existing.readyToEval);
+        if (!canResume) {
+          for (const k of Object.keys(chatDrafts)) {
+            if (k.startsWith('diag-')) delete chatDrafts[k];
+          }
+          await saveDiagnosticSession({ idx: 0, answers: [], result: null, readyToEval: false, evalError: null });
+        }
+        navigate('diagnostic');
+        return;
+      }
+
+      if (action === 'reset-diagnostic') {
         for (const k of Object.keys(chatDrafts)) {
           if (k.startsWith('diag-')) delete chatDrafts[k];
         }
-        state.diagnosticSession = { idx: 0, answers: [], result: null };
-        navigate('diagnostic');
+        const ta = document.querySelector('#diagForm textarea[name="answer"]');
+        if (ta) ta.value = '';
+        await saveDiagnosticSession({ idx: 0, answers: [], result: null, readyToEval: false, evalError: null });
+        showToast('Тест сброшен');
+        return;
+      }
+
+      if (action === 'retry-diagnostic-eval') {
+        await runDiagnosticEvaluation();
         return;
       }
 
@@ -843,6 +865,11 @@ export function bindEvents() {
       if (action === 'start-drill') {
         const errors = state.meta.learnerProfile.recurringErrors || [];
         if (errors.length === 0) return;
+        const existing = state.drillSession;
+        if (existing && !existing.loading && !existing.done && (existing.items || []).length > 0) {
+          navigate('drill');
+          return;
+        }
         for (const k of Object.keys(chatDrafts)) {
           if (k.startsWith('drill-')) delete chatDrafts[k];
         }
@@ -850,10 +877,9 @@ export function bindEvents() {
         navigate('drill');
         try {
           const items = await generateErrorDrillPrompts(errors);
-          state.drillSession = { loading: false, idx: 0, items: items.slice(0, 5), results: [], done: false };
-          notify();
+          await saveDrillSession({ loading: false, idx: 0, items: items.slice(0, 5), results: [], done: false });
         } catch (err) {
-          state.drillSession = null;
+          await saveDrillSession(null);
           navigate('progress');
           throw err;
         }
@@ -873,7 +899,7 @@ export function bindEvents() {
         } else {
           sess.idx += 1;
         }
-        notify();
+        await saveDrillSession(sess);
         return;
       }
 
@@ -1327,6 +1353,7 @@ export function bindEvents() {
           const fb = await evaluateDrillAnswer(item, answer);
           chatDrafts[`drill-${sess.idx}`] = '';
           sess.results[sess.idx] = { answer, ...fb };
+          await saveDrillSession(sess);
           await markEnglishToday();
         } finally {
           state.busy = false;
@@ -1362,23 +1389,37 @@ async function submitDiagnosticAnswer(answer) {
   const item = DIAGNOSTIC_PROMPTS[sess.idx];
   sess.answers[sess.idx] = { ...item, answer };
 
+  chatDrafts[`diag-${sess.idx}`] = '';
+  const ta = document.querySelector('#diagForm textarea[name="answer"]');
+  if (ta) ta.value = '';
+
   if (sess.idx + 1 < DIAGNOSTIC_PROMPTS.length) {
-    chatDrafts[`diag-${sess.idx}`] = '';
     chatDrafts[`diag-${sess.idx + 1}`] = '';
-    const ta = document.querySelector('#diagForm textarea[name="answer"]');
-    if (ta) ta.value = '';
     sess.idx += 1;
     state.stepTransition = 'next';
-    notify();
+    await saveDiagnosticSession(sess);
     return;
   }
 
+  // Persist ALL 10 answers to IndexedDB BEFORE contacting Gemini so they can NEVER be lost!
+  sess.readyToEval = true;
+  sess.evalError = null;
+  await saveDiagnosticSession(sess);
+  await runDiagnosticEvaluation();
+}
+
+async function runDiagnosticEvaluation() {
+  const sess = state.diagnosticSession;
+  if (!sess || state.busy || !sess.answers?.length) return;
+  sess.evalError = null;
   state.busy = true;
   notify();
   try {
     const res = await evaluateDiagnosticBatch(sess.answers);
-    chatDrafts[`diag-${sess.idx}`] = '';
     sess.result = res;
+    sess.readyToEval = false;
+    sess.evalError = null;
+    await saveDiagnosticSession(sess);
     await saveMeta({
       diagnosticDone: true,
       activeUnitId: res.weakUnits?.[0] || state.meta.activeUnitId
@@ -1398,6 +1439,10 @@ async function submitDiagnosticAnswer(answer) {
       await recordError(err);
     }
     await markEnglishToday();
+  } catch (err) {
+    sess.evalError = err.message || 'Не удалось связаться с Gemini API';
+    await saveDiagnosticSession(sess);
+    showToast(sess.evalError, 'err');
   } finally {
     state.busy = false;
     notify();

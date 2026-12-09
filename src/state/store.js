@@ -177,6 +177,15 @@ export async function initStore() {
 
   state.activity = await idbGetAllEntries('activity');
 
+  const savedDiag = await idbGet('meta', 'diagnosticSession');
+  if (savedDiag && typeof savedDiag === 'object') {
+    state.diagnosticSession = savedDiag;
+  }
+  const savedDrill = await idbGet('meta', 'drillSession');
+  if (savedDrill && typeof savedDrill === 'object') {
+    state.drillSession = savedDrill;
+  }
+
   // Ensure at least one starter free chat thread exists so the messenger tab feels alive
   if (Object.keys(state.freeChats).length === 0) {
     const starterChat = {
@@ -206,6 +215,26 @@ export async function initStore() {
 export async function saveMeta(patch) {
   state.meta = { ...state.meta, ...patch };
   await idbSet('meta', 'main', state.meta);
+  notify();
+}
+
+export async function saveDiagnosticSession(sess) {
+  state.diagnosticSession = sess;
+  if (sess) {
+    await idbSet('meta', 'diagnosticSession', sess);
+  } else {
+    await idbDelete('meta', 'diagnosticSession');
+  }
+  notify();
+}
+
+export async function saveDrillSession(sess) {
+  state.drillSession = sess;
+  if (sess) {
+    await idbSet('meta', 'drillSession', sess);
+  } else {
+    await idbDelete('meta', 'drillSession');
+  }
   notify();
 }
 
@@ -411,6 +440,8 @@ export function navigate(view, opts = {}) {
 
   if (prevIsMain && (view === 'settings' || view === 'lesson' || view === 'diagnostic')) {
     state.returnViews[view] = prevView;
+  } else if (view === 'settings' && prevView === 'diagnostic') {
+    state.returnViews.settings = 'diagnostic';
   }
 
   // Compute directional screen transition
@@ -470,7 +501,7 @@ export function navigate(view, opts = {}) {
       }
     } else {
       // Sub-screen ('lesson', 'freechat', 'diagnostic', 'drill', 'settings')
-      const shouldReplace = Boolean(opts.replaceHistory || (!prevIsMain && prevView !== view));
+      const shouldReplace = Boolean(opts.replaceHistory || (!prevIsMain && prevView !== view && view !== 'settings'));
       pushRouteState(routeSnap, { replace: shouldReplace });
     }
   }

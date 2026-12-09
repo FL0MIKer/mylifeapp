@@ -98,7 +98,7 @@ export function renderProgressView(opts = {}) {
           <button class="btn-primary" style="flex:1;" data-action="start-drill" ${errors.length === 0 ? 'disabled' : ''}>
             Отработать пробелы · 5 мин
           </button>
-          <button class="btn-secondary" data-action="start-diagnostic">Диагностика</button>
+          <button class="btn-secondary" data-action="start-diagnostic">${state.diagnosticSession && !state.diagnosticSession.result && (state.diagnosticSession.answers?.length || 0) > 0 ? `Тест (${state.diagnosticSession.answers.length}/10)` : 'Диагностика'}</button>
         </div>
       </section>
 

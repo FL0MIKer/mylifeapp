@@ -54,14 +54,19 @@ function renderCourseTab() {
     `;
   }).join('');
 
+  const diag = state.diagnosticSession;
+  const diagSaved = diag && !diag.result && ((diag.answers || []).length > 0 || diag.readyToEval)
+    ? (diag.answers || []).length
+    : 0;
+
   return `
-    ${!state.meta.diagnosticDone ? `
+    ${!state.meta.diagnosticDone || diagSaved > 0 ? `
       <section class="glass card-pad-sm row-between">
         <div class="min-w-0">
           <div style="font-size:13.5px; font-weight:600;">Диагностика пробелов · 5 мин</div>
-          <div class="muted" style="font-size:11.5px; margin-top:2px;">10 фраз на перевод</div>
+          <div class="muted" style="font-size:11.5px; margin-top:2px;">${diagSaved > 0 ? `Сохранено ${diagSaved} / 10` : '10 фраз на перевод'}</div>
         </div>
-        <button class="ice-pill badge" style="padding:7px 14px; font-size:12px;" data-action="start-diagnostic">Начать</button>
+        <button class="ice-pill badge" style="padding:7px 14px; font-size:12px;" data-action="start-diagnostic">${diagSaved > 0 ? 'Продолжить' : 'Начать'}</button>
       </section>
     ` : ''}
 
