@@ -1,24 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="192" height="192">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#191d26"/>
-      <stop offset="100%" stop-color="#090a0d"/>
+      <stop offset="0%" stop-color="#1b202d"/>
+      <stop offset="56%" stop-color="#0d0f16"/>
+      <stop offset="100%" stop-color="#07080c"/>
     </linearGradient>
-    <radialGradient id="glow" cx="30%" cy="22%" r="65%">
-      <stop offset="0%" stop-color="#92b4f4" stop-opacity="0.32"/>
-      <stop offset="100%" stop-color="#0a0b0e" stop-opacity="0"/>
+    <radialGradient id="topGlow" cx="50%" cy="32%" r="62%">
+      <stop offset="0%" stop-color="#a7c3f7" stop-opacity="0.36"/>
+      <stop offset="72%" stop-color="#a7c3f7" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.06"/>
+    <radialGradient id="botGlow" cx="50%" cy="90%" r="52%">
+      <stop offset="0%" stop-color="#92b4f4" stop-opacity="0.14"/>
+      <stop offset="70%" stop-color="#92b4f4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mGlass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.08"/>
     </linearGradient>
-    <linearGradient id="glyph" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#f7faff"/>
-      <stop offset="100%" stop-color="#b7cdf6"/>
+    <linearGradient id="mStroke" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#d8e6ff" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.12"/>
     </linearGradient>
+    <linearGradient id="pGlow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#cfe0ff"/>
+      <stop offset="100%" stop-color="#83aaf5"/>
+    </linearGradient>
+    <linearGradient id="facet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e8f1ff"/>
+      <stop offset="100%" stop-color="#83aaf4"/>
+    </linearGradient>
+    <filter id="softGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="2.6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
-  <rect width="192" height="192" rx="44" fill="url(#bg)"/>
-  <rect width="192" height="192" rx="44" fill="url(#glow)"/>
-  <rect x="24" y="24" width="144" height="144" rx="34" fill="rgba(255,255,255,0.06)" stroke="url(#rim)" stroke-width="2"/>
-  <path d="M64 128V64h14l18 28 18-28h14v64h-13V86l-19 29-19-29v42H64z" fill="url(#glyph)"/>
+
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#topGlow)"/>
+  <rect width="512" height="512" fill="url(#botGlow)"/>
+
+  <g transform="translate(25, 34.625) scale(3.85)">
+    <path
+      d="M21 90 V38 C21 26 33 21 44 29 L60 44 L76 29 C87 21 99 26 99 38 V90 H85 V50 L60 67 L35 50 V90 Z"
+      fill="url(#mGlass)"
+      stroke="url(#mStroke)"
+      stroke-width="1.4"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M35.5 89 V55 C35.5 48.5 40 45 46.5 45 H73.5 C80 45 84.5 48.5 84.5 55 V89"
+      fill="none"
+      stroke="#96b8f8"
+      stroke-opacity="0.34"
+      stroke-width="9"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      filter="url(#softGlow)"
+    />
+    <path
+      d="M35.5 89 V55 C35.5 48.5 40 45 46.5 45 H73.5 C80 45 84.5 48.5 84.5 55 V89"
+      fill="none"
+      stroke="url(#pGlow)"
+      stroke-width="7.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M60 70 L64 75.5 L60 81 L56 75.5 Z"
+      fill="url(#facet)"
+    />
+  </g>
 </svg>

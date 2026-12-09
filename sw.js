@@ -1,9 +1,11 @@
-const CACHE_NAME = 'mylifeapp-v7';
+const CACHE_NAME = 'prism-v8';
 
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
   './icons/icon-192.svg',
   './icons/icon-512.svg',
   './styles/tokens.css',
