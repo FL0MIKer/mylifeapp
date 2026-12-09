@@ -89,6 +89,7 @@ export function renderChatView(opts = {}) {
             class="composer-input"
             rows="1"
             name="message"
+            data-draft-key="chat-${esc(chat.id)}"
             placeholder="Сообщение на английском…"
           ></textarea>
           <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">↑</button>

@@ -69,6 +69,7 @@ export function renderLessonView(opts = {}) {
             <textarea
               class="field"
               name="answer"
+              data-draft-key="step1-${unitId}"
               placeholder="Переведи на английский, как чувствуешь…"
               ${state.busy ? 'disabled' : ''}
             >${esc(prog.checkAnswer || '')}</textarea>
@@ -168,6 +169,7 @@ export function renderLessonView(opts = {}) {
             <textarea
               class="field"
               name="answer"
+              data-draft-key="step3-${unitId}-${idx}"
               placeholder="Напиши перевод на английском…"
               ${state.busy ? 'disabled' : ''}
             >${esc(latest?.answer || '')}</textarea>
@@ -285,6 +287,7 @@ export function renderLessonView(opts = {}) {
             class="composer-input"
             rows="1"
             name="message"
+            data-draft-key="unit-${unitId}"
             placeholder="Напиши ответ на английском…"
           ></textarea>
           <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">↑</button>

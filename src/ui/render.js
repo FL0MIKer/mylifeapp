@@ -354,26 +354,11 @@ export function renderApp() {
     return;
   }
 
-  // Save active input drafts before DOM update so API errors or re-renders never wipe typed text
-  const activeUnitInput = document.getElementById('unitChatInput');
-  if (activeUnitInput) chatDrafts[`unit-${state.activeLessonId}`] = activeUnitInput.value;
-  const activeFreeInput = document.getElementById('freeChatInput');
-  if (activeFreeInput) chatDrafts[`chat-${state.activeChatId}`] = activeFreeInput.value;
-  const activeStep1Input = document.querySelector('#step1Form textarea[name="answer"]');
-  if (activeStep1Input) chatDrafts[`step1-${state.activeLessonId}`] = activeStep1Input.value;
-  const activeStep3Input = document.querySelector('#step3Form textarea[name="answer"]');
-  if (activeStep3Input) {
-    const wIdx = getUnitProgress(state.activeLessonId).warmupIdx || 0;
-    chatDrafts[`step3-${state.activeLessonId}-${wIdx}`] = activeStep3Input.value;
-  }
-  const activeDiagInput = document.querySelector('#diagForm textarea[name="answer"]');
-  if (activeDiagInput && state.diagnosticSession) {
-    chatDrafts[`diag-${state.diagnosticSession.idx}`] = activeDiagInput.value;
-  }
-  const activeDrillInput = document.querySelector('#drillForm textarea[name="answer"]');
-  if (activeDrillInput && state.drillSession) {
-    chatDrafts[`drill-${state.drillSession.idx}`] = activeDrillInput.value;
-  }
+  // Save active input drafts keyed strictly by the DOM element's own data-draft-key
+  // (never by mutated state indices, so advancing to the next question can never leak prior text)
+  root.querySelectorAll('textarea[data-draft-key]').forEach((ta) => {
+    chatDrafts[ta.dataset.draftKey] = ta.value;
+  });
 
   // Save chat scroll position before DOM update so toggling fixes never jumps scroll
   const prevChatScroll = document.getElementById('chatScroll');
@@ -489,34 +474,13 @@ export function renderApp() {
   wasAskOpen = Boolean(state.askOpen);
   wasNewChatOpen = Boolean(newChatModalOpen);
 
-  // Restore unsent drafts
-  const newUnitInput = document.getElementById('unitChatInput');
-  if (newUnitInput && chatDrafts[`unit-${state.activeLessonId}`]) {
-    newUnitInput.value = chatDrafts[`unit-${state.activeLessonId}`];
-  }
-  const newFreeInput = document.getElementById('freeChatInput');
-  if (newFreeInput && chatDrafts[`chat-${state.activeChatId}`]) {
-    newFreeInput.value = chatDrafts[`chat-${state.activeChatId}`];
-  }
-  const newStep1Input = document.querySelector('#step1Form textarea[name="answer"]');
-  if (newStep1Input && chatDrafts[`step1-${state.activeLessonId}`] && !newStep1Input.value) {
-    newStep1Input.value = chatDrafts[`step1-${state.activeLessonId}`];
-  }
-  const newStep3Input = document.querySelector('#step3Form textarea[name="answer"]');
-  if (newStep3Input && !newStep3Input.value) {
-    const wIdx = getUnitProgress(state.activeLessonId).warmupIdx || 0;
-    if (chatDrafts[`step3-${state.activeLessonId}-${wIdx}`]) {
-      newStep3Input.value = chatDrafts[`step3-${state.activeLessonId}-${wIdx}`];
+  // Restore unsent drafts cleanly for matching data-draft-key elements
+  root.querySelectorAll('textarea[data-draft-key]').forEach((ta) => {
+    const key = ta.dataset.draftKey;
+    if (chatDrafts[key] && !ta.value) {
+      ta.value = chatDrafts[key];
     }
-  }
-  const newDiagInput = document.querySelector('#diagForm textarea[name="answer"]');
-  if (newDiagInput && state.diagnosticSession && chatDrafts[`diag-${state.diagnosticSession.idx}`]) {
-    newDiagInput.value = chatDrafts[`diag-${state.diagnosticSession.idx}`];
-  }
-  const newDrillInput = document.querySelector('#drillForm textarea[name="answer"]');
-  if (newDrillInput && state.drillSession && !newDrillInput.value && chatDrafts[`drill-${state.drillSession.idx}`]) {
-    newDrillInput.value = chatDrafts[`drill-${state.drillSession.idx}`];
-  }
+  });
 
   // Restore search focus
   if (wasSearchFocused) {
@@ -760,8 +724,14 @@ export function bindEvents() {
       if (action === 'warmup-next') {
         const uid = state.activeLessonId;
         const prog = getUnitProgress(uid);
+        const curIdx = prog.warmupIdx || 0;
+        const nextIdx = curIdx + 1;
+        chatDrafts[`step3-${uid}-${curIdx}`] = '';
+        chatDrafts[`step3-${uid}-${nextIdx}`] = '';
+        const ta = document.querySelector('#step3Form textarea[name="answer"]');
+        if (ta) ta.value = '';
         state.stepTransition = 'next';
-        await saveUnitProgress(uid, { warmupIdx: (prog.warmupIdx || 0) + 1 });
+        await saveUnitProgress(uid, { warmupIdx: nextIdx });
         return;
       }
 
@@ -857,6 +827,9 @@ export function bindEvents() {
 
       // Diagnostic & Error Drill
       if (action === 'start-diagnostic') {
+        for (const k of Object.keys(chatDrafts)) {
+          if (k.startsWith('diag-')) delete chatDrafts[k];
+        }
         state.diagnosticSession = { idx: 0, answers: [], result: null };
         navigate('diagnostic');
         return;
@@ -870,6 +843,9 @@ export function bindEvents() {
       if (action === 'start-drill') {
         const errors = state.meta.learnerProfile.recurringErrors || [];
         if (errors.length === 0) return;
+        for (const k of Object.keys(chatDrafts)) {
+          if (k.startsWith('drill-')) delete chatDrafts[k];
+        }
         state.drillSession = { loading: true, idx: 0, items: [], results: [], done: false };
         navigate('drill');
         try {
@@ -887,6 +863,10 @@ export function bindEvents() {
       if (action === 'drill-next') {
         const sess = state.drillSession;
         if (!sess) return;
+        chatDrafts[`drill-${sess.idx}`] = '';
+        chatDrafts[`drill-${sess.idx + 1}`] = '';
+        const ta = document.querySelector('#drillForm textarea[name="answer"]');
+        if (ta) ta.value = '';
         state.stepTransition = 'next';
         if (sess.idx + 1 >= sess.items.length) {
           sess.done = true;
@@ -1384,6 +1364,9 @@ async function submitDiagnosticAnswer(answer) {
 
   if (sess.idx + 1 < DIAGNOSTIC_PROMPTS.length) {
     chatDrafts[`diag-${sess.idx}`] = '';
+    chatDrafts[`diag-${sess.idx + 1}`] = '';
+    const ta = document.querySelector('#diagForm textarea[name="answer"]');
+    if (ta) ta.value = '';
     sess.idx += 1;
     state.stepTransition = 'next';
     notify();
