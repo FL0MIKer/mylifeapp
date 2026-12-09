@@ -55,6 +55,20 @@ export function renderSettingsView(opts = {}) {
             `;
           }).join('')}
         </div>
+
+        <div class="glass-inset" style="padding:8px 10px; display:flex; align-items:center; gap:8px;">
+          <span id="proxyDot" class="dot ${(state.meta.proxyUrl || '').trim() ? 'dot-ok' : 'dot-off'}"></span>
+          <input
+            class="composer-input mono"
+            style="font-size:11.5px; padding:4px 0;"
+            type="url"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Прокси URL (пусто = напрямую)"
+            value="${esc(state.meta.proxyUrl || '')}"
+            data-action="proxy-input"
+          />
+        </div>
       </section>
 
       <!-- Model Priority Cascade -->

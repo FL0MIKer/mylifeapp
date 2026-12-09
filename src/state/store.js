@@ -15,6 +15,8 @@ export const DEFAULT_MODELS = [
   'gemini-3-flash-preview'
 ];
 
+export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
+
 export function todayKey(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -32,6 +34,7 @@ function getMondayTimestamp(date = new Date()) {
 
 const DEFAULT_META = {
   apiKeys: ['', '', ''],
+  proxyUrl: DEFAULT_PROXY_URL,
   models: [...DEFAULT_MODELS],
   activeUnitId: 15,
   // Якорь текущей недели: понедельник, на который была задана верхняя (odd) или нижняя (even) неделя
@@ -152,6 +155,9 @@ export async function initStore() {
       models: Array.isArray(savedMeta.models) && savedMeta.models.length
         ? savedMeta.models
         : [...DEFAULT_MODELS],
+      proxyUrl: typeof savedMeta.proxyUrl === 'string'
+        ? savedMeta.proxyUrl
+        : DEFAULT_PROXY_URL,
       learnerProfile: {
         ...structuredClone(DEFAULT_META.learnerProfile),
         ...(savedMeta.learnerProfile || {})

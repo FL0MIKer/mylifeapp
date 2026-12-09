@@ -37,8 +37,49 @@ export function extractJSON(rawText) {
   }
 }
 
+async function geminiFetch({ path, method = 'POST', apiKey, body = null, signal }) {
+  const proxy = (state.meta.proxyUrl || '').trim();
+
+  if (proxy) {
+    // CORS-simple POST (text/plain) avoids preflight and follows Apps Script 302 redirect cleanly
+    const res = await fetch(proxy, {
+      method: 'POST',
+      cache: 'no-store',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ path, method: method.toLowerCase(), apiKey, body }),
+      signal
+    });
+    const wrapper = await res.json().catch(() => null);
+    if (!res.ok || !wrapper || typeof wrapper.status !== 'number') {
+      return { ok: false, status: res.status || 502, data: { error: { message: 'Ошибка ответа прокси' } } };
+    }
+    let parsed = null;
+    try {
+      parsed = JSON.parse(wrapper.body || 'null');
+    } catch {
+      parsed = null;
+    }
+    return {
+      ok: wrapper.status >= 200 && wrapper.status < 300,
+      status: wrapper.status,
+      data: parsed
+    };
+  }
+
+  const url = `${API_BASE}/${path}?key=${encodeURIComponent(apiKey)}`;
+  const opts = { method, cache: 'no-store', signal };
+  if (method.toUpperCase() === 'POST') {
+    opts.headers = { 'Content-Type': 'application/json' };
+    opts.body = JSON.stringify(body || {});
+  }
+  const res = await fetch(url, opts);
+  const data = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, data };
+}
+
 async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMode = false, temperature = 0.7 }) {
-  const url = `${API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const path = `models/${encodeURIComponent(model)}:generateContent`;
   const body = {
     contents,
     generationConfig: {
@@ -50,20 +91,13 @@ async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMod
     body.systemInstruction = { parts: [{ text: systemInstruction }] };
   }
 
-  let res;
-  const payload = JSON.stringify(body);
-  // Auto-retry once on transient mobile/VPN idle socket drop before failing
+  let result;
+  // Auto-retry once on transient network/mobile socket drop before failing
   for (let netTry = 0; netTry < 2; netTry++) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 45000);
+    const timer = setTimeout(() => ctrl.abort(), 28000);
     try {
-      res = await fetch(url, {
-        method: 'POST',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload,
-        signal: ctrl.signal
-      });
+      result = await geminiFetch({ path, method: 'POST', apiKey, body, signal: ctrl.signal });
       clearTimeout(timer);
       break;
     } catch (e) {
@@ -77,29 +111,23 @@ async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMod
         await new Promise((r) => setTimeout(r, 900));
         continue;
       }
-      const netErr = new Error('Нет связи с Google AI API. Если VPN включён, проверь что Chrome/Prism идёт через VPN.');
+      const netErr = new Error('Нет связи с сервером Gemini. Проверь интернет.');
       netErr.code = 'NETWORK';
       throw netErr;
     }
   }
 
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
-
-  if (!res.ok) {
-    const msg = data?.error?.message || `HTTP ${res.status}`;
+  const { ok, status, data } = result;
+  if (!ok) {
+    const msg = data?.error?.message || `HTTP ${status}`;
     const err = new Error(msg);
-    err.status = res.status;
+    err.status = status;
     err.rawMessage = msg;
     throw err;
   }
 
   const parts = data?.candidates?.[0]?.content?.parts || [];
-  const text = parts.map((p) => p.text || '').join('').trim();
+  const text = parts.filter((p) => !p.thought).map((p) => p.text || '').join('').trim();
   if (!text) {
     const emptyErr = new Error('Пустой ответ от модели');
     emptyErr.status = 500;
@@ -167,8 +195,12 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
         } catch (err) {
           lastError = err;
 
-          if (err.code === 'NETWORK' || err.code === 'TIMEOUT') {
+          if (err.code === 'NETWORK') {
             throw err;
+          }
+          if (err.code === 'TIMEOUT') {
+            // If a heavy thinking model stalls under load, cascade seamlessly to next key / faster model
+            continue;
           }
 
           const lowMsg = (err.rawMessage || err.message || '').toLowerCase();
@@ -235,19 +267,18 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
 export async function testApiKey(apiKey, { checkGenerate = true } = {}) {
   const key = (apiKey || '').trim();
   if (!key) throw new Error('Ключ пустой');
-  const url = `${API_BASE}/models?key=${encodeURIComponent(key)}`;
   let res;
   try {
-    res = await fetch(url, { cache: 'no-store' });
+    res = await geminiFetch({ path: 'models', method: 'GET', apiKey: key });
   } catch {
-    throw new Error('Нет сети или нужен VPN');
+    throw new Error('Нет сети');
   }
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const msg = data?.error?.message || `HTTP ${res.status}`;
+  const { ok, status, data } = res;
+  if (!ok) {
+    const msg = data?.error?.message || `HTTP ${status}`;
     const low = msg.toLowerCase();
     if (low.includes('location') || low.includes('region') || low.includes('country')) {
-      throw new Error('Эта страна VPN не подходит для API — выбери США, Японию или Сингапур (не ЕС)');
+      throw new Error('Эта страна VPN не подходит для API — включи прокси в Настройках или VPN США');
     }
     if (low.includes('free tier')) {
       throw new Error('На этом аккаунте отключён Free Tier (нужен другой аккаунт/проект)');
@@ -262,29 +293,27 @@ export async function testApiKey(apiKey, { checkGenerate = true } = {}) {
 
   // Verify real generateContent access so 403 "free tier not available" keys are caught immediately
   if (checkGenerate) {
-    const probeModel = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview'].find((m) => models.includes(m))
+    const probeModel = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-3.8-flash'].find((m) => models.includes(m))
       || models[0]
-      || 'gemini-4-hydrogen';
-    const genUrl = `${API_BASE}/models/${encodeURIComponent(probeModel)}:generateContent?key=${encodeURIComponent(key)}`;
-    const genRes = await fetch(genUrl, {
+      || 'gemini-3.5-flash-lite';
+    const genRes = await geminiFetch({
+      path: `models/${encodeURIComponent(probeModel)}:generateContent`,
       method: 'POST',
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      apiKey: key,
+      body: {
         contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
-        generationConfig: { maxOutputTokens: 4, temperature: 0 }
-      })
+        generationConfig: { maxOutputTokens: 16, temperature: 0 }
+      }
     }).catch(() => null);
 
     if (genRes && !genRes.ok && genRes.status !== 429 && genRes.status !== 503) {
-      const genData = await genRes.json().catch(() => null);
-      const gMsg = genData?.error?.message || `HTTP ${genRes.status}`;
+      const gMsg = genRes.data?.error?.message || `HTTP ${genRes.status}`;
       const gLow = gMsg.toLowerCase();
       if (gLow.includes('free tier')) {
         throw new Error('На этом проекте отключён Free Tier (403) — нужен другой Google-аккаунт');
       }
       if (gLow.includes('location') || gLow.includes('region') || gLow.includes('country')) {
-        throw new Error('Эта страна VPN не подходит для API — выбери США, Японию или Сингапур');
+        throw new Error('Ошибка локации API — проверь прокси в Настройках');
       }
       throw new Error(gMsg);
     }

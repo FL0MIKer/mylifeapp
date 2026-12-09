@@ -1042,6 +1042,13 @@ export function bindEvents() {
       const dotEl = document.getElementById(`keyDot-${idx}`);
       if (dotEl) dotEl.className = `dot ${val ? 'dot-ice' : 'dot-off'}`;
       await idbSet('meta', 'main', state.meta);
+    } else if (el.dataset.action === 'proxy-input') {
+      const val = el.value.trim();
+      state.meta.proxyUrl = val;
+      clearCooldowns();
+      const dotEl = document.getElementById('proxyDot');
+      if (dotEl) dotEl.className = `dot ${val ? 'dot-ok' : 'dot-off'}`;
+      await idbSet('meta', 'main', state.meta);
     }
   });
 
