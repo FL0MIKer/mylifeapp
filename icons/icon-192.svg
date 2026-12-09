@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#191d26"/>
+      <stop offset="100%" stop-color="#090a0d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="30%" cy="22%" r="65%">
+      <stop offset="0%" stop-color="#92b4f4" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#0a0b0e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="glyph" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7faff"/>
+      <stop offset="100%" stop-color="#b7cdf6"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="44" fill="url(#bg)"/>
+  <rect width="192" height="192" rx="44" fill="url(#glow)"/>
+  <rect x="24" y="24" width="144" height="144" rx="34" fill="rgba(255,255,255,0.06)" stroke="url(#rim)" stroke-width="2"/>
+  <path d="M64 128V64h14l18 28 18-28h14v64h-13V86l-19 29-19-29v42H64z" fill="url(#glyph)"/>
+</svg>

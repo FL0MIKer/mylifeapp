@@ -1,0 +1,232 @@
+import { state, notify, DEFAULT_MODELS } from '../state/store.js';
+
+const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+
+// Cooldown map: `${keyIdx}::${model}` -> timestamp until which we skip this pair
+const cooldowns = new Map();
+const invalidModels = new Set();
+
+function pairKey(keyIdx, model) {
+  return `${keyIdx}::${model}`;
+}
+
+export function clearCooldowns() {
+  cooldowns.clear();
+  invalidModels.clear();
+}
+
+export function extractJSON(rawText) {
+  const cleaned = String(rawText || '').trim();
+  // Strip markdown code blocks if present
+  const fence = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fence ? fence[1].trim() : cleaned;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      return JSON.parse(candidate.slice(start, end + 1));
+    }
+    const aStart = candidate.indexOf('[');
+    const aEnd = candidate.lastIndexOf(']');
+    if (aStart >= 0 && aEnd > aStart) {
+      return JSON.parse(candidate.slice(aStart, aEnd + 1));
+    }
+    throw new Error('ИИ вернул нестандартный формат ответа');
+  }
+}
+
+async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMode = false, temperature = 0.7 }) {
+  const url = `${API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const body = {
+    contents,
+    generationConfig: {
+      temperature,
+      ...(jsonMode ? { responseMimeType: 'application/json' } : {})
+    }
+  };
+  if (systemInstruction) {
+    body.systemInstruction = { parts: [{ text: systemInstruction }] };
+  }
+
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  } catch {
+    const netErr = new Error('Нет соединения с Google AI. Проверь интернет и VPN.');
+    netErr.code = 'NETWORK';
+    throw netErr;
+  }
+
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok) {
+    const msg = data?.error?.message || `HTTP ${res.status}`;
+    const err = new Error(msg);
+    err.status = res.status;
+    err.rawMessage = msg;
+    throw err;
+  }
+
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts.map((p) => p.text || '').join('').trim();
+  if (!text) {
+    const emptyErr = new Error('Пустой ответ от модели');
+    emptyErr.status = 500;
+    throw emptyErr;
+  }
+  return text;
+}
+
+/**
+ * Основной вызов Gemini с каскадом моделей и ротацией 3 ключей:
+ * Сначала расходуется models[0] (gemini-4-hydrogen) на Ключе 1 -> Ключе 2 -> Ключе 3,
+ * и только когда все ключи на этой модели упёрлись в 429, переходит к models[1] и т.д.
+ */
+export async function callGemini({ systemInstruction, contents, jsonMode = false, temperature = 0.7 }) {
+  const activeKeys = (state.meta.apiKeys || [])
+    .map((k, idx) => ({ key: (k || '').trim(), idx }))
+    .filter((x) => x.key.length > 0);
+
+  if (activeKeys.length === 0) {
+    throw new Error('Добавь хотя бы один Gemini API ключ в Настройках');
+  }
+
+  const models = (state.meta.models && state.meta.models.length ? state.meta.models : DEFAULT_MODELS)
+    .map((m) => m.trim())
+    .filter(Boolean);
+
+  const now = Date.now();
+  let lastError = null;
+  let attempts = 0;
+
+  // Two passes: pass 0 respects cooldowns, pass 1 retries cooled-down pairs if everything was skipped
+  for (let pass = 0; pass < 2; pass++) {
+    for (const model of models) {
+      if (invalidModels.has(model)) continue;
+
+      for (const { key, idx } of activeKeys) {
+        const pk = pairKey(idx, model);
+        const until = cooldowns.get(pk) || 0;
+        if (pass === 0 && until > now) continue;
+
+        attempts++;
+        try {
+          const text = await rawGenerate({
+            apiKey: key,
+            model,
+            systemInstruction,
+            contents,
+            jsonMode,
+            temperature
+          });
+
+          // Mark success
+          cooldowns.delete(pk);
+          state.runtimeAI.activeKeyIdx = idx;
+          state.runtimeAI.activeModel = model;
+          state.runtimeAI.keyStates[idx] = 'ok';
+          notify();
+
+          return {
+            text,
+            json: jsonMode ? extractJSON(text) : null,
+            model,
+            keyIdx: idx
+          };
+        } catch (err) {
+          lastError = err;
+
+          if (err.code === 'NETWORK') {
+            throw err;
+          }
+
+          const lowMsg = (err.rawMessage || err.message || '').toLowerCase();
+
+          // Geo-block check (Russia without VPN)
+          if (err.status === 400 && lowMsg.includes('location')) {
+            throw new Error('Google AI недоступен с текущего IP — включи VPN');
+          }
+          if (err.status === 403 && lowMsg.includes('location')) {
+            throw new Error('Google AI недоступен с текущего IP — включи VPN');
+          }
+
+          // Rate limit / Quota exhausted -> rotate to next key on SAME model first!
+          if (err.status === 429 || lowMsg.includes('quota') || lowMsg.includes('rate limit') || lowMsg.includes('resource_exhausted')) {
+            const waitMs = lowMsg.includes('day') || lowMsg.includes('daily') ? 15 * 60 * 1000 : 65 * 1000;
+            cooldowns.set(pk, Date.now() + waitMs);
+            state.runtimeAI.keyStates[idx] = 'limit';
+            notify();
+            continue;
+          }
+
+          // Model not found / not supported on free tier -> skip model across all keys
+          if (err.status === 404 || (err.status === 400 && (lowMsg.includes('not found') || lowMsg.includes('not supported')))) {
+            invalidModels.add(model);
+            break;
+          }
+
+          // Invalid API key -> mark key error and try next key
+          if (err.status === 400 && lowMsg.includes('api key')) {
+            state.runtimeAI.keyStates[idx] = 'error';
+            notify();
+            continue;
+          }
+          if (err.status === 401 || err.status === 403) {
+            state.runtimeAI.keyStates[idx] = 'error';
+            notify();
+            continue;
+          }
+
+          // Transient 5xx -> try next key / model
+          continue;
+        }
+      }
+    }
+
+    if (attempts > 0) break;
+  }
+
+  if (lastError) {
+    const low = (lastError.rawMessage || lastError.message || '').toLowerCase();
+    if (lastError.status === 429 || low.includes('quota') || low.includes('resource_exhausted')) {
+      throw new Error('Лимит исчерпан на всех ключах и моделях. Попробуй позже или добавь ключ.');
+    }
+    throw new Error(lastError.message || 'Ошибка обращения к Gemini API');
+  }
+  throw new Error('Не удалось связаться с Gemini API');
+}
+
+export async function testApiKey(apiKey) {
+  const key = (apiKey || '').trim();
+  if (!key) throw new Error('Ключ пустой');
+  const url = `${API_BASE}/models?key=${encodeURIComponent(key)}`;
+  let res;
+  try {
+    res = await fetch(url);
+  } catch {
+    throw new Error('Нет сети или нужен VPN');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = data?.error?.message || `HTTP ${res.status}`;
+    if (msg.toLowerCase().includes('location')) throw new Error('Нужен VPN');
+    if (msg.toLowerCase().includes('api key')) throw new Error('Неверный ключ');
+    throw new Error(msg);
+  }
+  const models = (data?.models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => (m.name || '').replace(/^models\//, ''))
+    .filter((name) => name.startsWith('gemini-'));
+  return { ok: true, models };
+}

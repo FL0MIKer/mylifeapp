@@ -1,0 +1,79 @@
+:root {
+  /* 90% Graphite & Silver Base */
+  --bg: #0a0b0e;
+  --bg-elevated: #12141a;
+  --text: #f3f5f9;
+  --text-secondary: #cfd6e3;
+  --text-muted: #878f9e;
+  --text-dim: #5e6675;
+
+  /* Liquid Glass Surfaces */
+  --glass-bg-top: rgba(255, 255, 255, 0.072);
+  --glass-bg-bot: rgba(255, 255, 255, 0.022);
+  --glass-inset-bg: rgba(255, 255, 255, 0.038);
+  --glass-border: rgba(255, 255, 255, 0.115);
+  --glass-border-strong: rgba(255, 255, 255, 0.2);
+  --glass-rim: rgba(255, 255, 255, 0.23);
+
+  /* Single Soft Accent: Icy Blue-Silver */
+  --ice: #a7c3f7;
+  --ice-strong: #c6d9fc;
+  --ice-bg: rgba(146, 180, 244, 0.13);
+  --ice-border: rgba(170, 198, 250, 0.27);
+  --ice-glow: rgba(146, 180, 244, 0.32);
+
+  /* Micro Status Dots ONLY */
+  --dot-ok: #7ec8a4;
+  --dot-warn: #dfc08a;
+  --dot-err: #e08a8a;
+
+  /* Geometry */
+  --r-card: 26px;
+  --r-sub: 16px;
+  --r-btn: 15px;
+  --r-pill: 999px;
+
+  /* Safe Areas for Android/iOS */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+button, input, textarea, select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+a {
+  color: var(--ice);
+  text-decoration: none;
+}

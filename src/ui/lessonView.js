@@ -1,0 +1,285 @@
+import { state, getUnitProgress, getUnitContent } from '../state/store.js';
+import { getUnitMeta } from '../data/murphyRed.js';
+import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
+
+const STEP_LABELS = ['Проверка', 'Правило', 'Прогрев', 'Диалог'];
+
+export function renderLessonView() {
+  const unitId = state.activeLessonId || state.meta.activeUnitId || 15;
+  const meta = getUnitMeta(unitId) || { id: unitId, title: `Unit ${unitId}`, ru: '' };
+  const prog = getUnitProgress(unitId);
+  const content = getUnitContent(unitId);
+  const step = prog.step || 1;
+
+  // Header with relocated "?" orb in top-right
+  const headerHtml = `
+    <header class="chat-header">
+      <div class="row-between" style="margin-bottom:10px;">
+        <button class="btn-icon" data-action="nav" data-view="${esc(state.returnViews?.lesson || 'study')}" aria-label="Назад">←</button>
+        <div class="col min-w-0" style="text-align:center; flex:1;">
+          <div class="truncate" style="font-size:14px; font-weight:600;">Unit ${meta.id} · ${esc(meta.title)}</div>
+          <div class="muted" style="font-size:11px;">Шаг ${step} из 4 · ${STEP_LABELS[step - 1]}</div>
+        </div>
+        ${headerAskBtnHtml()}
+      </div>
+      <div class="step-bars">
+        ${[1, 2, 3, 4].map((s) => `
+          <button class="step-bar-btn" data-action="lesson-step" data-step="${s}" aria-label="Шаг ${s}">
+            <div class="bar-track slim">
+              <div class="bar-ice" style="width:${s <= step ? '100%' : '0%'};"></div>
+            </div>
+          </button>
+        `).join('')}
+      </div>
+    </header>
+  `;
+
+  // Unit not yet curated or generated -> generate on demand via Gemini
+  if (!content) {
+    return `
+      ${headerHtml}
+      <main class="screen" style="padding-top:20px;">
+        <section class="glass card-pad col gap-3">
+          <div class="title-md">Unit ${meta.id} · ${esc(meta.title)}</div>
+          <div class="muted" style="font-size:13.5px;">${esc(meta.ru)}</div>
+          <button class="btn-primary w-full" data-action="generate-unit" data-unit="${meta.id}" ${state.busy ? 'disabled' : ''}>
+            ${state.busy ? 'Собираю урок…' : 'Собрать урок через ИИ'}
+          </button>
+        </section>
+      </main>
+    `;
+  }
+
+  // Step 1: Check before rule
+  if (step === 1) {
+    const fb = prog.checkFeedback;
+    return `
+      ${headerHtml}
+      <main class="screen" style="padding-top:16px;">
+        <section class="glass card-pad col gap-3">
+          <div class="kicker ice">Шаг 1 · Проверка до правила</div>
+          <div class="glass-inset card-pad-sm" style="font-size:15px; font-weight:500;">
+            «${esc(content.checkPromptRu)}»
+          </div>
+
+          <form id="step1Form" class="col gap-2">
+            <textarea
+              class="field"
+              name="answer"
+              placeholder="Переведи на английский, как чувствуешь…"
+              ${state.busy ? 'disabled' : ''}
+            >${esc(prog.checkAnswer || '')}</textarea>
+            <div class="row gap-2">
+              <button type="button" class="btn-secondary" data-action="lesson-step" data-step="2">К правилу</button>
+              <button type="submit" class="btn-primary" style="flex:1;" ${state.busy ? 'disabled' : ''}>
+                ${state.busy ? 'Проверяю…' : 'Проверить'}
+              </button>
+            </div>
+          </form>
+
+          ${fb ? `
+            <div class="glass-inset card-pad-sm col gap-2">
+              <div class="row gap-2">
+                <span class="dot ${fb.correct ? 'dot-ok' : 'dot-warn'}"></span>
+                <span style="font-size:13.5px; font-weight:500;">${esc(fb.better || '')}</span>
+              </div>
+              <div class="muted" style="font-size:12.5px;">${esc(fb.feedbackRu || '')}</div>
+            </div>
+            <button class="btn-primary w-full" data-action="lesson-step" data-step="2">Разобрать правило →</button>
+          ` : ''}
+        </section>
+      </main>
+    `;
+  }
+
+  // Step 2: Crisp Rule & Contrast
+  if (step === 2) {
+    return `
+      ${headerHtml}
+      <main class="screen" style="padding-top:16px;">
+        <section class="glass card-pad col gap-3">
+          <div class="kicker ice">Шаг 2 · Суть правила</div>
+          <div class="title-md">${esc(content.essence)}</div>
+
+          <div class="glass-inset card-pad-sm mono ice" style="font-size:12.5px;">
+            ${esc(content.formula)}
+          </div>
+
+          <div class="col gap-2">
+            <div class="glass-inset card-pad-sm col gap-1">
+              <div class="row gap-1 muted" style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.05em;">
+                <span class="dot dot-warn"></span>Калька
+              </div>
+              <div class="strike muted" style="font-size:13.5px;">${esc(content.contrast.bad)}</div>
+            </div>
+
+            <div class="glass-inset card-pad-sm col gap-1" style="border-color:rgba(255,255,255,0.16);">
+              <div class="row gap-1 ice" style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.05em;">
+                <span class="dot dot-ok"></span>Естественно
+              </div>
+              <div style="font-size:14px; font-weight:500;">${esc(content.contrast.good)}</div>
+              <div class="muted" style="font-size:12px;">${esc(content.contrast.why)}</div>
+            </div>
+          </div>
+
+          ${(content.points || []).length ? `
+            <div class="col gap-2" style="padding-top:4px;">
+              ${content.points.map((pt) => `
+                <div class="row gap-2" style="align-items:flex-start; font-size:13px; color:var(--text-secondary);">
+                  <span class="dot dot-ice" style="margin-top:7px;"></span>
+                  <span>${esc(pt)}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </section>
+
+        <button class="btn-primary w-full" data-action="lesson-step" data-step="3">К прогреву (3 фразы) →</button>
+      </main>
+    `;
+  }
+
+  // Step 3: Active Warm-up (3 translations from scratch)
+  if (step === 3) {
+    const warmups = content.warmups || [];
+    const idx = Math.min(prog.warmupIdx || 0, Math.max(0, warmups.length - 1));
+    const currentPrompt = warmups[idx] || '';
+    const history = prog.warmupHistory || [];
+    const doneAll = history.length >= warmups.length && warmups.length > 0;
+    const latest = history[idx];
+
+    return `
+      ${headerHtml}
+      <main class="screen" style="padding-top:16px;">
+        <section class="glass card-pad col gap-3">
+          <div class="row-between">
+            <span class="kicker ice">Шаг 3 · Прогрев</span>
+            <span class="muted tabular" style="font-size:11.5px;">${Math.min(idx + 1, warmups.length)} / ${warmups.length}</span>
+          </div>
+
+          <div class="glass-inset card-pad-sm" style="font-size:15px; font-weight:500;">
+            «${esc(currentPrompt)}»
+          </div>
+
+          <form id="step3Form" class="col gap-2">
+            <textarea
+              class="field"
+              name="answer"
+              placeholder="Напиши перевод на английском…"
+              ${state.busy ? 'disabled' : ''}
+            >${esc(latest?.answer || '')}</textarea>
+            <button type="submit" class="btn-primary w-full" ${state.busy ? 'disabled' : ''}>
+              ${state.busy ? 'Проверяю…' : 'Проверить'}
+            </button>
+          </form>
+
+          ${latest ? `
+            <div class="glass-inset card-pad-sm col gap-2">
+              <div class="row gap-2">
+                <span class="dot ${latest.passed ? 'dot-ok' : 'dot-warn'}"></span>
+                <span style="font-size:13.5px; font-weight:500;">${esc(latest.better || '')}</span>
+              </div>
+              <div class="muted" style="font-size:12.5px;">${esc(latest.feedbackRu || '')}</div>
+            </div>
+            ${idx + 1 < warmups.length ? `
+              <button class="btn-primary w-full" data-action="warmup-next">Следующая фраза →</button>
+            ` : `
+              <button class="btn-primary w-full" data-action="lesson-step" data-step="4">Начать живой диалог →</button>
+            `}
+          ` : ''}
+        </section>
+
+        ${!latest && !doneAll ? `
+          <button class="btn-secondary w-full" data-action="lesson-step" data-step="4">Сразу к диалогу →</button>
+        ` : ''}
+      </main>
+    `;
+  }
+
+  // Step 4: Live Dialogue with Goal Bar & Summary
+  const dlg = content.dialogue;
+  const target = dlg.targetCount || 3;
+  const goalCount = prog.goalCount || 0;
+  const goalPct = Math.min(100, Math.round((goalCount / target) * 100));
+  const messages = prog.dialogueMessages && prog.dialogueMessages.length
+    ? prog.dialogueMessages
+    : [{ id: 'open', role: 'ai', text: dlg.openingLine, ts: Date.now() }];
+  const userTurns = messages.filter((m) => m.role === 'user').length;
+
+  return `
+    ${headerHtml}
+    <main class="screen chat-screen" style="padding-top:12px;">
+      <!-- Slim Goal Tracker -->
+      <div class="glass-inset card-pad-sm col gap-2">
+        <div class="row-between" style="font-size:11.5px;">
+          <span class="muted truncate">${esc(dlg.goalLabel)}</span>
+          <div class="row gap-2" style="flex-shrink:0;">
+            <span class="ice tabular" style="font-weight:600;">${Math.min(goalCount, target)} / ${target}</span>
+            ${userTurns >= 2 && !prog.summary ? `
+              <button class="ice-pill badge" style="padding:3px 9px;" data-action="finish-unit-dialogue" ${state.busy ? 'disabled' : ''}>Итог</button>
+            ` : ''}
+          </div>
+        </div>
+        <div class="bar-track slim"><div class="bar-ice" style="width:${goalPct}%;"></div></div>
+      </div>
+
+      ${prog.summary ? `
+        <section class="glass card-pad col gap-2">
+          <div class="row-between">
+            <div class="row gap-2">
+              <span class="dot ${prog.summary.verdict === 'mastered' ? 'dot-ok' : 'dot-warn'}"></span>
+              <span class="title-sm">${prog.summary.verdict === 'mastered' ? 'Юнит усвоен' : 'Лучше повторить позже'}</span>
+            </div>
+            <span class="ice-pill badge">${esc(prog.summary.overallLevel || state.meta.learnerProfile.overallLevel)}</span>
+          </div>
+          <div class="muted" style="font-size:13px;">${esc(prog.summary.summaryRu)}</div>
+          <div class="row gap-2" style="margin-top:4px;">
+            <button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">Ещё раз</button>
+            <button class="btn-primary" style="flex:1;" data-action="nav" data-view="study">К курсу</button>
+          </div>
+        </section>
+      ` : ''}
+
+      <!-- Chat Feed -->
+      <div id="chatFeed" class="chat-feed">
+        ${messages.map((m) => {
+          if (m.role === 'ai') {
+            return `
+              <div class="msg-wrap ai">
+                <div class="bubble bubble-ai">${esc(m.text)}</div>
+              </div>
+            `;
+          }
+          const expanded = Boolean(state.expandedFixes[m.id]);
+          return `
+            <div class="msg-wrap user">
+              <div class="bubble bubble-user">${esc(m.text)}</div>
+              ${renderFixChip(m.id, m.correction, expanded)}
+            </div>
+          `;
+        }).join('')}
+
+        ${state.busy ? `
+          <div class="msg-wrap ai">
+            <div class="bubble bubble-ai"><div class="typing"><span></span><span></span><span></span></div></div>
+          </div>
+        ` : ''}
+      </div>
+    </main>
+
+    <!-- Sticky Bottom Composer -->
+    <div class="composer-wrap"${state.askOpen ? ' style="visibility:hidden; pointer-events:none;"' : ''}>
+      <form id="unitChatForm" class="composer-box">
+        <textarea
+          id="unitChatInput"
+          class="composer-input"
+          rows="1"
+          name="message"
+          placeholder="Напиши ответ на английском…"
+          ${state.busy ? 'disabled' : ''}
+        ></textarea>
+        <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">↑</button>
+      </form>
+    </div>
+  `;
+}
