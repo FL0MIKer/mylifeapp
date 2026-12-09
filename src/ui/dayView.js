@@ -9,6 +9,7 @@ import {
 import { DAY_NAMES, DAY_SHORT } from '../data/defaultSchedule.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { esc, monthNameRu, toDateKey, parseTimeToMinutes, formatMinutesDelta } from './utils.js';
+import { ICONS } from './icons.js';
 
 function renderScheduleCard(now) {
   const todayStr = todayKey(now);
@@ -106,7 +107,9 @@ function renderScheduleCard(now) {
     <section class="glass card-pad">
       <div class="row-between" style="margin-bottom:10px;">
         <div class="title-sm">Пары · ${esc(SCHEDULE_GROUP)}</div>
-        <button class="ice" style="font-size:12px; font-weight:500;" data-action="open-schedule-modal">Вся неделя →</button>
+        <button class="row gap-1 ice" style="font-size:12px; font-weight:500;" data-action="open-schedule-modal">
+          <span>Вся неделя</span>${ICONS.chevRight}
+        </button>
       </div>
       <div class="row-between" style="margin-bottom:12px;">
         <div class="row gap-2">
@@ -196,12 +199,12 @@ function renderMiniCalendar(now) {
         <div class="row gap-2 min-w-0" style="flex-wrap:nowrap;">
           <button class="row gap-1 title-sm" style="white-space:nowrap;" data-action="toggle-cal-expand">
             <span>${esc(monthNameRu(month))}</span>
-            <span class="muted cal-chevron${state.calExpanded ? '' : ' collapsed'}">▴</span>
+            <span class="muted cal-chevron${state.calExpanded ? '' : ' collapsed'}" style="display:inline-flex;">${ICONS.chevUp}</span>
           </button>
           ${state.calExpanded ? `
             <div class="row gap-1" style="flex-shrink:0;">
-              <button class="btn-icon" style="width:24px;height:24px;font-size:11px;" data-action="cal-prev" aria-label="Предыдущий месяц">‹</button>
-              <button class="btn-icon" style="width:24px;height:24px;font-size:11px;${state.calMonthOffset >= 0 ? 'opacity:0.35;' : ''}" data-action="cal-next" aria-label="Следующий месяц" ${state.calMonthOffset >= 0 ? 'disabled' : ''}>›</button>
+              <button class="btn-icon" style="width:24px;height:24px;" data-action="cal-prev" aria-label="Предыдущий месяц">${ICONS.chevLeft}</button>
+              <button class="btn-icon" style="width:24px;height:24px;${state.calMonthOffset >= 0 ? 'opacity:0.35;' : ''}" data-action="cal-next" aria-label="Следующий месяц" ${state.calMonthOffset >= 0 ? 'disabled' : ''}>${ICONS.chevRight}</button>
             </div>
           ` : ''}
           <div class="row gap-2 muted" style="font-size:10.5px; margin-left:2px; white-space:nowrap;">
@@ -354,7 +357,7 @@ export function renderDayView(opts = {}) {
         </div>
         <div class="row gap-2">
           <button class="ice-pill badge" data-action="nav" data-view="progress">${esc(state.meta.learnerProfile.overallLevel)}</button>
-          <button class="btn-icon" data-action="nav" data-view="settings" aria-label="Настройки">⚙</button>
+          <button class="btn-icon" data-action="nav" data-view="settings" aria-label="Настройки">${ICONS.settings}</button>
         </div>
       </header>
 
@@ -369,7 +372,7 @@ export function renderDayView(opts = {}) {
           <div class="bar-ice${opts.animCards ? ' bar-grow' : ''}" style="width:${pct}%;"></div>
         </div>
         <button class="btn-primary w-full" data-action="open-unit" data-unit="${unitMeta.id}">
-          ${prog.status === 'new' ? 'Начать урок →' : 'Продолжить урок →'}
+          ${prog.status === 'new' ? 'Начать урок' : 'Продолжить урок'}
         </button>
       </section>
 

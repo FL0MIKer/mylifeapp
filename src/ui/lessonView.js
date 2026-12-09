@@ -1,6 +1,7 @@
 import { state, getUnitProgress, getUnitContent } from '../state/store.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
+import { ICONS } from './icons.js';
 
 const STEP_LABELS = ['Проверка', 'Правило', 'Прогрев', 'Диалог'];
 
@@ -18,7 +19,7 @@ export function renderLessonView(opts = {}) {
   const headerHtml = `
     <header class="chat-header${headerAnimCls}">
       <div class="row-between" style="margin-bottom:10px;">
-        <button class="btn-icon" data-action="go-back" data-fallback="${esc(state.returnViews?.lesson || 'study')}" aria-label="Назад">←</button>
+        <button class="btn-icon" data-action="go-back" data-fallback="${esc(state.returnViews?.lesson || 'study')}" aria-label="Назад">${ICONS.back}</button>
         <div class="col min-w-0" style="text-align:center; flex:1;">
           <div class="truncate" style="font-size:14px; font-weight:600;">Unit ${meta.id} · ${esc(meta.title)}</div>
           <div class="muted" style="font-size:11px;">Шаг ${step} из 4 · ${STEP_LABELS[step - 1]}</div>
@@ -46,7 +47,7 @@ export function renderLessonView(opts = {}) {
           <div class="title-md">Unit ${meta.id} · ${esc(meta.title)}</div>
           <div class="muted" style="font-size:13.5px;">${esc(meta.ru)}</div>
           <button class="btn-primary w-full" data-action="generate-unit" data-unit="${meta.id}" ${state.busy ? 'disabled' : ''}>
-            ${state.busy ? 'Собираю урок…' : 'Собрать урок через ИИ'}
+            ${state.busy ? 'Подготавливаю урок…' : 'Подготовить урок'}
           </button>
         </section>
       </main>
@@ -90,7 +91,7 @@ export function renderLessonView(opts = {}) {
               </div>
               <div class="muted" style="font-size:12.5px;">${esc(fb.feedbackRu || '')}</div>
             </div>
-            <button class="btn-primary w-full reveal-up" data-action="lesson-step" data-step="2">Разобрать правило →</button>
+            <button class="btn-primary w-full reveal-up" data-action="lesson-step" data-step="2">Разобрать правило</button>
           ` : ''}
         </section>
       </main>
@@ -139,7 +140,7 @@ export function renderLessonView(opts = {}) {
           ` : ''}
         </section>
 
-        <button class="btn-primary w-full" data-action="lesson-step" data-step="3">К прогреву (3 фразы) →</button>
+        <button class="btn-primary w-full" data-action="lesson-step" data-step="3">К прогреву (3 фразы)</button>
       </main>
     `;
   }
@@ -189,15 +190,15 @@ export function renderLessonView(opts = {}) {
               <div class="muted" style="font-size:12.5px;">${esc(latest.feedbackRu || '')}</div>
             </div>
             ${idx + 1 < warmups.length ? `
-              <button class="btn-primary w-full reveal-up" data-action="warmup-next">Следующая фраза →</button>
+              <button class="btn-primary w-full reveal-up" data-action="warmup-next">Следующая фраза</button>
             ` : `
-              <button class="btn-primary w-full reveal-up" data-action="lesson-step" data-step="4">Начать живой диалог →</button>
+              <button class="btn-primary w-full reveal-up" data-action="lesson-step" data-step="4">Начать живой диалог</button>
             `}
           ` : ''}
         </section>
 
         ${!latest && !doneAll ? `
-          <button class="btn-secondary w-full" data-action="lesson-step" data-step="4">Сразу к диалогу →</button>
+          <button class="btn-secondary w-full" data-action="lesson-step" data-step="4">Сразу к диалогу</button>
         ` : ''}
       </main>
     `;
@@ -219,42 +220,29 @@ export function renderLessonView(opts = {}) {
   const composerCls = `composer-dock${state.askOpen ? ' composer-hidden' : ''}`;
   const layoutAnimCls = opts.screenAnim || '';
   const scrollAnimCls = !opts.screenAnim && opts.stepAnim ? opts.stepAnim : '';
+  const goalDone = goalCount >= target;
+  const typingAnimCls = opts.typingFresh ? ' msg-new-ai' : '';
 
   return `
     <div class="chat-layout${layoutAnimCls}">
       ${headerHtml}
-      <main id="chatScroll" class="chat-scroll${scrollAnimCls}">
-        <!-- Slim Goal Tracker -->
-        <div class="glass-inset card-pad-sm col gap-2" style="flex-shrink:0;">
-          <div class="row-between" style="font-size:11.5px;">
-            <span class="muted truncate">${esc(dlg.goalLabel)}</span>
-            <div class="row gap-2" style="flex-shrink:0;">
-              <span class="ice tabular" style="font-weight:600;">${Math.min(goalCount, target)} / ${target}</span>
-              ${userTurns >= 2 && !prog.summary ? `
-                <button class="ice-pill badge" style="padding:3px 9px;" data-action="finish-unit-dialogue" ${state.busy ? 'disabled' : ''}>Итог</button>
-              ` : ''}
-            </div>
+
+      <!-- Pinned Goal Tracker (always visible above chat scroll, full text never truncated) -->
+      <div class="goal-strip">
+        <div class="row-between" style="align-items:flex-start; gap:10px;">
+          <div class="goal-strip-text" style="flex:1;">${esc(dlg.goalLabel)}</div>
+          <div class="row gap-2" style="flex-shrink:0;">
+            <span class="${goalDone ? 'dot dot-ok' : ''}"></span>
+            <span class="ice tabular${opts.goalJustHit ? ' goal-pulse' : ''}" style="font-size:12px; font-weight:600;">${Math.min(goalCount, target)} / ${target}</span>
+            ${(userTurns >= 2 || goalDone) && !prog.summary ? `
+              <button class="${goalDone ? 'btn-primary' : 'ice-pill badge'}" style="${goalDone ? 'padding:4px 12px; font-size:11.5px; border-radius:999px;' : 'padding:3px 10px; font-size:11.5px;'}" data-action="finish-unit-dialogue" ${state.busy ? 'disabled' : ''}>Итог</button>
+            ` : ''}
           </div>
-          <div class="bar-track slim"><div class="bar-ice" style="width:${goalPct}%;"></div></div>
         </div>
+        <div class="bar-track slim"><div class="bar-ice" style="width:${goalPct}%;"></div></div>
+      </div>
 
-        ${prog.summary ? `
-          <section class="glass card-pad col gap-2 reveal-up" style="flex-shrink:0;">
-            <div class="row-between">
-              <div class="row gap-2">
-                <span class="dot ${prog.summary.verdict === 'mastered' ? 'dot-ok' : 'dot-warn'}"></span>
-                <span class="title-sm">${prog.summary.verdict === 'mastered' ? 'Юнит усвоен' : 'Лучше повторить позже'}</span>
-              </div>
-              <span class="ice-pill badge">${esc(prog.summary.overallLevel || state.meta.learnerProfile.overallLevel)}</span>
-            </div>
-            <div class="muted" style="font-size:13px;">${esc(prog.summary.summaryRu)}</div>
-            <div class="row gap-2" style="margin-top:4px;">
-              <button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">Ещё раз</button>
-              <button class="btn-primary" style="flex:1;" data-action="nav" data-view="study">К курсу</button>
-            </div>
-          </section>
-        ` : ''}
-
+      <main id="chatScroll" class="chat-scroll${scrollAnimCls}">
         <!-- Chat Feed -->
         <div id="chatFeed" class="chat-feed">
           ${messages.map((m) => {
@@ -276,9 +264,31 @@ export function renderLessonView(opts = {}) {
           }).join('')}
 
           ${state.busy ? `
-            <div class="msg-wrap ai msg-new-ai">
+            <div class="msg-wrap ai${typingAnimCls}">
               <div class="bubble bubble-ai"><div class="typing"><span></span><span></span><span></span></div></div>
             </div>
+          ` : ''}
+
+          ${prog.summary ? `
+            <section class="glass card-pad col gap-2 reveal-up" style="flex-shrink:0; margin-top:4px;">
+              <div class="row-between">
+                <div class="row gap-2">
+                  <span class="dot ${prog.status === 'mastered' ? 'dot-ok' : 'dot-warn'}"></span>
+                  <span class="title-sm">${prog.status === 'mastered' ? 'Юнит усвоен' : 'Можно повторить позже'}</span>
+                </div>
+                <span class="ice-pill badge">${esc(prog.summary.overallLevel || state.meta.learnerProfile.overallLevel)}</span>
+              </div>
+              <div class="muted" style="font-size:13px;">${esc(prog.summary.summaryRu)}</div>
+              <div class="row gap-2" style="margin-top:4px;">
+                ${prog.status !== 'mastered'
+                  ? `<button class="btn-secondary" style="flex:1;" data-action="mark-unit-mastered">Засчитать</button>`
+                  : `<button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">Ещё раз</button>`}
+                <button class="btn-primary" style="flex:1;" data-action="nav" data-view="study">К курсу</button>
+              </div>
+              ${prog.status !== 'mastered' ? `
+                <button class="muted" style="font-size:12px; padding-top:4px;" data-action="reset-unit-dialogue">Пройти диалог заново</button>
+              ` : ''}
+            </section>
           ` : ''}
         </div>
       </main>
@@ -295,7 +305,7 @@ export function renderLessonView(opts = {}) {
             data-draft-key="unit-${unitId}"
             placeholder="Сообщение"
           ></textarea>
-          <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">↑</button>
+          <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">${ICONS.send}</button>
         </form>
       </div>
     </div>

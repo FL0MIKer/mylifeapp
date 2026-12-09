@@ -57,12 +57,15 @@ import { renderDiagnosticView, renderDrillView } from './diagnosticView.js';
 import { renderProgressView } from './progressView.js';
 import { renderSettingsView } from './settingsView.js';
 import { esc, formatSimpleMd } from './utils.js';
+import { ICONS } from './icons.js';
 
 let newChatModalOpen = false;
 let chatDrafts = {}; // key -> unsent draft text
 let wasAskOpen = false;
 let wasScheduleOpen = false;
 let wasNewChatOpen = false;
+let wasBusy = false;
+let goalJustHit = false;
 let lastRenderedView = null;
 let lastStudyTab = 'course';
 let lastScheduleWeek = null;
@@ -224,7 +227,10 @@ function getAskContext() {
       shortcuts: [
         { label: 'Шпаргалка по правилу', q: `Дай краткую шпаргалку по Unit ${meta?.id} (${meta?.title}) в 3 пунктах.` },
         { label: 'Как сказать слово?', q: 'Как естественно сказать по-английски: ' },
-        { label: 'Объясни фразу ИИ', q: 'Объясни грамматику и смысл последней фразы собеседника.' }
+        { label: 'Перевести фразу', q: 'Переведи и кратко объясни последнюю фразу собеседника.' },
+        { label: 'Почему здесь ошибка?', q: 'Объясни подробнее последнюю правку в моём ответе.' },
+        { label: 'Как ответить лучше?', q: 'Подскажи 2 естественных варианта, как можно ответить на последнюю реплику.' },
+        { label: 'Разница слов', q: 'В чём разница в живой речи между ' }
       ]
     };
   }
@@ -236,7 +242,10 @@ function getAskContext() {
       info: `Свободный чат "${chat?.title}". Последние сообщения: ${lastMsgs || 'нет'}`,
       shortcuts: [
         { label: 'Как сказать слово?', q: 'Как естественно сказать по-английски: ' },
-        { label: 'Объясни последнюю фразу', q: 'Разбери последнюю фразу собеседника на русском.' }
+        { label: 'Перевести фразу', q: 'Переведи последнюю фразу собеседника на русский.' },
+        { label: 'Разобрать фразу', q: 'Разбери грамматику и выражения в последней фразе собеседника.' },
+        { label: 'Как ответить лучше?', q: 'Подскажи 2 естественных варианта ответа на последнюю реплику.' },
+        { label: 'Разница слов', q: 'В чём разница в живой речи между ' }
       ]
     };
   }
@@ -245,7 +254,9 @@ function getAskContext() {
     info: `Общий вопрос по английскому (уровень ученика ${state.meta.learnerProfile.overallLevel})`,
     shortcuts: [
       { label: 'Как сказать фразу?', q: 'Как естественно сказать по-английски: ' },
-      { label: 'Разница между словами', q: 'В чём разница в живой речи между ' }
+      { label: 'Разница слов', q: 'В чём разница в живой речи между ' },
+      { label: 'Проверь фразу', q: 'Проверь, естественно ли звучит эта фраза: ' },
+      { label: 'Выражения по теме', q: 'Дай 5 живых английских фраз на тему: ' }
     ]
   };
 }
@@ -273,9 +284,9 @@ export function renderDock() {
       <nav class="dock-wrap${isMain ? '' : ' dock-hidden'}" aria-label="Навигация">
         <div class="dock-capsule">
           <div class="dock-indicator" style="--tab-idx:${tabIdx};"></div>
-          <button class="dock-tab ${state.view === 'day' ? 'active' : ''}" data-action="nav" data-view="day">День</button>
-          <button class="dock-tab ${state.view === 'study' ? 'active' : ''}" data-action="nav" data-view="study">Обучение</button>
-          <button class="dock-tab ${state.view === 'progress' ? 'active' : ''}" data-action="nav" data-view="progress">Прогресс</button>
+          <button class="dock-tab ${state.view === 'day' ? 'active' : ''}" data-action="nav" data-view="day">${ICONS.day}<span>День</span></button>
+          <button class="dock-tab ${state.view === 'study' ? 'active' : ''}" data-action="nav" data-view="study">${ICONS.study}<span>Обучение</span></button>
+          <button class="dock-tab ${state.view === 'progress' ? 'active' : ''}" data-action="nav" data-view="progress">${ICONS.progress}<span>Прогресс</span></button>
         </div>
         <button class="ask-orb ask-orb-dock" data-action="open-ask" aria-label="Задать вопрос">?</button>
       </nav>
@@ -348,7 +359,7 @@ function renderAskSheet(skipAnim = false) {
             autocomplete="off"
             ${state.askBusy ? 'disabled' : ''}
           ></textarea>
-          <button type="submit" class="btn-primary send-btn" ${state.askBusy ? 'disabled' : ''}>↑</button>
+          <button type="submit" class="btn-primary send-btn" ${state.askBusy ? 'disabled' : ''} aria-label="Отправить">${ICONS.send}</button>
         </form>
       </div>
     </div>
@@ -482,6 +493,8 @@ export function renderApp() {
     newMsgIds = collectNewMsgIds(`chat-${state.activeChatId}`, list);
   }
 
+  const typingFresh = state.busy && !wasBusy;
+
   const viewOpts = {
     skipScheduleAnim,
     screenAnim,
@@ -493,6 +506,8 @@ export function renderApp() {
     weekChanged,
     prevWeekSeg,
     newMsgIds,
+    typingFresh,
+    goalJustHit,
     composerEnter: viewChanged || hadStepTransition
   };
 
@@ -536,6 +551,8 @@ export function renderApp() {
   state.calAnimDir = null;
   state.lastGymAnimDate = null;
   state.scheduleDayAnim = false;
+  goalJustHit = false;
+  wasBusy = Boolean(state.busy);
 
   wasScheduleOpen = Boolean(state.view === 'day' && state.scheduleModalOpen);
   wasAskOpen = Boolean(state.askOpen);
@@ -566,8 +583,20 @@ export function renderApp() {
   const chatScroll = document.getElementById('chatScroll');
   if (chatScroll) {
     if (window.scrollY !== 0) window.scrollTo(0, 0);
-    const shouldStickBottom = viewChanged || hadStepTransition || newMsgIds.size > 0 || state.busy || prevChatWasNearBottom;
-    chatScroll.scrollTop = shouldStickBottom ? chatScroll.scrollHeight : prevChatScrollTop;
+    const hasNewContent = newMsgIds.size > 0 || typingFresh;
+    if (viewChanged || hadStepTransition) {
+      chatScroll.scrollTop = chatScroll.scrollHeight;
+    } else if (hasNewContent || (prevChatWasNearBottom && state.busy)) {
+      // Restore prior scroll position first, then glide smoothly down to the new bubble like Telegram
+      chatScroll.scrollTop = prevChatScrollTop;
+      requestAnimationFrame(() => {
+        chatScroll.scrollTo({ top: chatScroll.scrollHeight, behavior: 'smooth' });
+      });
+    } else if (prevChatWasNearBottom) {
+      chatScroll.scrollTop = chatScroll.scrollHeight;
+    } else {
+      chatScroll.scrollTop = prevChatScrollTop;
+    }
   }
 }
 
@@ -833,17 +862,29 @@ export function bindEvents() {
         try {
           const res = await summarizeUnitDialogue(meta, prog.dialogueMessages || []);
           const verdict = res.verdict === 'mastered' ? 'mastered' : 'review';
+          state.busy = false;
           await saveUnitProgress(uid, { status: verdict, summary: res });
           await updateLearnerProfile({
             grammarLevel: res.grammarLevel || state.meta.learnerProfile.grammarLevel,
             vocabLevel: res.vocabLevel || state.meta.learnerProfile.vocabLevel,
             overallLevel: res.overallLevel || state.meta.learnerProfile.overallLevel
           });
-          showToast(verdict === 'mastered' ? `Unit ${uid} усвоен` : 'Отмечено на повтор');
+          showToast(verdict === 'mastered' ? `Unit ${uid} усвоен` : 'Итог готов');
         } finally {
-          state.busy = false;
-          notify();
+          if (state.busy) {
+            state.busy = false;
+            notify();
+          }
         }
+        return;
+      }
+
+      if (action === 'mark-unit-mastered') {
+        const uid = state.activeLessonId;
+        const prog = getUnitProgress(uid);
+        const nextSummary = prog.summary ? { ...prog.summary, verdict: 'mastered' } : null;
+        await saveUnitProgress(uid, { status: 'mastered', summary: nextSummary });
+        showToast(`Unit ${uid} засчитан`);
         return;
       }
 
@@ -1308,7 +1349,10 @@ export function bindEvents() {
           seenMsgIds[feedKey].add(userMsg.id);
           state.pendingChatMsg = null;
 
+          // Clear busy BEFORE first state commit so .typing vanishes cleanly in a single render with aiMsg (zero jitter!)
           const nextGoal = (prog.goalCount || 0) + (res.goalHit ? 1 : 0);
+          if (res.goalHit) goalJustHit = true;
+          state.busy = false;
           await saveUnitProgress(uid, {
             dialogueMessages: [...prevMsgs, userMsg, aiMsg],
             goalCount: nextGoal,
@@ -1327,8 +1371,10 @@ export function bindEvents() {
           if (!chatDrafts[feedKey]) chatDrafts[feedKey] = text;
           throw err;
         } finally {
-          state.busy = false;
-          notify();
+          if (state.busy) {
+            state.busy = false;
+            notify();
+          }
         }
         return;
       }
@@ -1369,6 +1415,7 @@ export function bindEvents() {
           if (!seenMsgIds[feedKey]) seenMsgIds[feedKey] = new Set();
           seenMsgIds[feedKey].add(userMsg.id);
           state.pendingChatMsg = null;
+          state.busy = false;
 
           chat.messages = [...(chat.messages || []), userMsg, aiMsg];
           await saveFreeChat(chat);
@@ -1385,8 +1432,10 @@ export function bindEvents() {
           if (!chatDrafts[feedKey]) chatDrafts[feedKey] = text;
           throw err;
         } finally {
-          state.busy = false;
-          notify();
+          if (state.busy) {
+            state.busy = false;
+            notify();
+          }
         }
         return;
       }

@@ -453,11 +453,32 @@ textarea.field::placeholder {
 .unit-item:active { transform: scale(0.99); }
 .unit-item.active-unit { border-color: var(--ice-border); }
 
-/* Typing dots */
+/* Pinned Dialogue Goal Strip (always visible above scroll, never truncated) */
+.goal-strip {
+  flex-shrink: 0;
+  padding: 9px 16px 10px;
+  background: rgba(14, 16, 22, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.goal-strip-text {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+/* Typing dots (fixed height prevents micro-jitter while AI thinks) */
 .typing {
   display: inline-flex;
+  align-items: center;
+  height: 20px;
   gap: 5px;
-  padding: 4px 2px;
+  padding: 0 2px;
 }
 .typing span {
   width: 6px;

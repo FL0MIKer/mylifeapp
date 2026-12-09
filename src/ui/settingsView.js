@@ -1,5 +1,6 @@
 import { state } from '../state/store.js';
 import { esc } from './utils.js';
+import { ICONS } from './icons.js';
 
 export function renderSettingsView(opts = {}) {
   const keys = state.meta.apiKeys || ['', '', ''];
@@ -11,7 +12,7 @@ export function renderSettingsView(opts = {}) {
   return `
     <main class="${screenCls}" style="padding-bottom:calc(36px + var(--safe-bottom));">
       <header class="screen-header">
-        <button class="btn-icon" data-action="go-back" data-fallback="${esc(state.returnViews?.settings || 'day')}" aria-label="Назад">←</button>
+        <button class="btn-icon" data-action="go-back" data-fallback="${esc(state.returnViews?.settings || 'day')}" aria-label="Назад">${ICONS.back}</button>
         <div class="title-sm" style="font-size:15px;">Настройки</div>
         <div style="width:36px;"></div>
       </header>
@@ -88,8 +89,8 @@ export function renderSettingsView(opts = {}) {
               <div class="${isCurrent ? 'ice-pill' : 'glass-inset'}" style="padding:8px 11px; border-radius:13px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
                 <span class="mono truncate" style="font-size:12px;">${idx + 1}. ${esc(m)}</span>
                 <div class="row gap-1">
-                  ${idx > 0 ? `<button class="muted" style="padding:2px 6px; font-size:11px;" data-action="move-model-up" data-idx="${idx}">↑</button>` : ''}
-                  ${models.length > 1 ? `<button class="muted" style="padding:2px 6px; font-size:11px;" data-action="remove-model" data-idx="${idx}">×</button>` : ''}
+                  ${idx > 0 ? `<button class="muted row" style="padding:3px 5px;" data-action="move-model-up" data-idx="${idx}" aria-label="Выше">${ICONS.arrowUp}</button>` : ''}
+                  ${models.length > 1 ? `<button class="muted row" style="padding:3px 5px;" data-action="remove-model" data-idx="${idx}" aria-label="Удалить">${ICONS.close}</button>` : ''}
                 </div>
               </div>
             `;
@@ -98,7 +99,7 @@ export function renderSettingsView(opts = {}) {
 
         <form id="addModelForm" class="row gap-2">
           <input class="field mono" name="model" style="font-size:12px; padding:9px 11px;" placeholder="Название модели" />
-          <button type="submit" class="btn-secondary" style="padding:9px 13px; font-size:12px;">+</button>
+          <button type="submit" class="btn-secondary" style="padding:9px 12px;" aria-label="Добавить">${ICONS.plus}</button>
         </form>
       </section>
 

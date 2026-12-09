@@ -2,6 +2,7 @@ import { state } from '../state/store.js';
 import { DIAGNOSTIC_PROMPTS } from '../services/prompts.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { esc, headerAskBtnHtml } from './utils.js';
+import { ICONS } from './icons.js';
 
 export function renderDiagnosticView(opts = {}) {
   const sess = state.diagnosticSession || { idx: 0, answers: [], result: null };
@@ -18,7 +19,7 @@ export function renderDiagnosticView(opts = {}) {
   const headerHtml = `
     <header class="chat-header${headerAnimCls}">
       <div class="row-between" style="margin-bottom:10px;">
-        <button class="btn-icon" data-action="go-back" data-fallback="${esc(state.returnViews?.diagnostic || 'study')}" aria-label="Назад">←</button>
+        <button class="btn-icon" data-action="go-back" data-fallback="${esc(state.returnViews?.diagnostic || 'study')}" aria-label="Назад">${ICONS.back}</button>
         <div class="col" style="text-align:center;">
           <div style="font-size:14px; font-weight:600;">Диагностика пробелов</div>
           <div class="muted tabular" style="font-size:11px;">${subLabel}</div>
@@ -91,7 +92,7 @@ export function renderDiagnosticView(opts = {}) {
               </div>
             ` : ''}
 
-            <button class="btn-primary w-full" data-action="retry-diagnostic-eval">Повторить проверку →</button>
+            <button class="btn-primary w-full" data-action="retry-diagnostic-eval">Повторить проверку</button>
             <div class="row gap-2">
               <button class="btn-secondary" style="flex:1;" data-action="nav" data-view="settings">Настройки</button>
               <button class="btn-secondary" data-action="reset-diagnostic">Заново</button>
@@ -119,7 +120,7 @@ export function renderDiagnosticView(opts = {}) {
           <div class="row gap-2">
             <button type="button" class="btn-secondary" data-action="diag-skip" ${state.busy ? 'disabled' : ''}>Не знаю</button>
             <button type="submit" class="btn-primary" style="flex:1;" ${state.busy ? 'disabled' : ''}>
-              ${state.busy ? 'Анализирую…' : sess.idx + 1 === total ? 'Завершить' : 'Дальше →'}
+              ${state.busy ? 'Анализирую…' : sess.idx + 1 === total ? 'Завершить' : 'Дальше'}
             </button>
           </div>
         </form>
@@ -135,7 +136,7 @@ export function renderDrillView(opts = {}) {
   const headerHtml = `
     <header class="chat-header${headerAnimCls}">
       <div class="row-between">
-        <button class="btn-icon" data-action="go-back" data-fallback="progress" aria-label="Назад">←</button>
+        <button class="btn-icon" data-action="go-back" data-fallback="progress" aria-label="Назад">${ICONS.back}</button>
         <div class="col" style="text-align:center;">
           <div style="font-size:14px; font-weight:600;">Отработка пробелов</div>
           <div class="muted tabular" style="font-size:11px;">${sess && sess.items.length ? `${Math.min(sess.idx + 1, sess.items.length)} / ${sess.items.length}` : 'Загрузка…'}</div>
@@ -210,7 +211,7 @@ export function renderDrillView(opts = {}) {
             <div class="muted" style="font-size:12px;">${esc(latest.feedbackRu)}</div>
           </div>
           <button class="btn-primary w-full reveal-up" data-action="drill-next">
-            ${sess.idx + 1 >= sess.items.length ? 'Итог →' : 'Дальше →'}
+            ${sess.idx + 1 >= sess.items.length ? 'Итог' : 'Дальше'}
           </button>
         ` : ''}
       </section>

@@ -1,6 +1,7 @@
 import { state } from '../state/store.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { esc } from './utils.js';
+import { ICONS } from './icons.js';
 
 function levelToPercent(lvl) {
   const s = String(lvl || 'A2').toUpperCase();
@@ -31,7 +32,7 @@ export function renderProgressView(opts = {}) {
           <div class="kicker">Профиль</div>
           <h1 class="title-lg">Прогресс</h1>
         </div>
-        <button class="btn-icon" data-action="nav" data-view="settings" aria-label="Настройки">⚙</button>
+        <button class="btn-icon" data-action="nav" data-view="settings" aria-label="Настройки">${ICONS.settings}</button>
       </header>
 
       <!-- Level Overview -->

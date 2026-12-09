@@ -78,24 +78,30 @@ async function geminiFetch({ path, method = 'POST', apiKey, body = null, signal 
   return { ok: res.ok, status: res.status, data };
 }
 
-async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMode = false, temperature = 0.7 }) {
+async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMode = false, temperature = 0.7, tier = 'deep' }) {
   const path = `models/${encodeURIComponent(model)}:generateContent`;
+  const genCfg = {
+    temperature,
+    ...(jsonMode ? { responseMimeType: 'application/json' } : {})
+  };
+  // Disable thinking tokens on gemini-3-flash-preview for instant ~2s chat replies (flash-lite rejects thinkingConfig)
+  if (tier === 'fast' && /gemini-3-flash/i.test(model)) {
+    genCfg.thinkingConfig = { thinkingBudget: 0 };
+  }
   const body = {
     contents,
-    generationConfig: {
-      temperature,
-      ...(jsonMode ? { responseMimeType: 'application/json' } : {})
-    }
+    generationConfig: genCfg
   };
   if (systemInstruction) {
     body.systemInstruction = { parts: [{ text: systemInstruction }] };
   }
 
+  const timeoutMs = tier === 'fast' ? 12000 : 28000;
   let result;
   // Auto-retry once on transient network/mobile socket drop before failing
   for (let netTry = 0; netTry < 2; netTry++) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 28000);
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       result = await geminiFetch({ path, method: 'POST', apiKey, body, signal: ctrl.signal });
       clearTimeout(timer);
@@ -136,23 +142,45 @@ async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMod
   return text;
 }
 
+function orderModelsForTier(models, tier) {
+  if (tier !== 'fast') return models;
+  // Fast tier (~2–3s replies): flash-lite (15 RPM, ~2.4s) & gemini-3-flash-preview (~2.0s) FIRST,
+  // avoiding slow thinking models (hydrogen / 3.8-flash stalls) unless fast models are unavailable.
+  const rank = (m) => {
+    const s = m.toLowerCase();
+    if (s.includes('3.5-flash-lite') || s.includes('flash-lite')) return 0;
+    if (s.includes('3-flash')) return 1;
+    if (s.includes('flash') && !s.includes('3.8')) return 2;
+    if (s.includes('3.8-flash')) return 3;
+    return 4; // hydrogen / pro
+  };
+  return [...models].sort((a, b) => rank(a) - rank(b));
+}
+
 /**
- * Основной вызов Gemini с каскадом моделей и ротацией 3 ключей:
- * Сначала расходуется models[0] (gemini-4-hydrogen) на Ключе 1 -> Ключе 2 -> Ключе 3,
- * и только когда все ключи на этой модели упёрлись в 429, переходит к models[1] и т.д.
+ * Основной вызов Gemini с каскадом моделей и ротацией 3 ключей.
+ * tier = 'fast' -> сначала быстрые Flash-модели (чаты, диалоги, быстрые вопросы: 1–3 сек)
+ * tier = 'deep' -> сначала models[0] (gemini-4-hydrogen: итоги, диагностика, сборка юнитов)
  */
-export async function callGemini({ systemInstruction, contents, jsonMode = false, temperature = 0.7 }) {
+export async function callGemini({ systemInstruction, contents, jsonMode = false, temperature = 0.7, tier = 'deep' }) {
+  // Deduplicate identical keys while preserving original slot indices for runtime status dots
+  const seenKeys = new Set();
   const activeKeys = (state.meta.apiKeys || [])
     .map((k, idx) => ({ key: (k || '').trim(), idx }))
-    .filter((x) => x.key.length > 0);
+    .filter((x) => {
+      if (!x.key || seenKeys.has(x.key)) return false;
+      seenKeys.add(x.key);
+      return true;
+    });
 
   if (activeKeys.length === 0) {
     throw new Error('Добавь хотя бы один Gemini API ключ в Настройках');
   }
 
-  const models = (state.meta.models && state.meta.models.length ? state.meta.models : DEFAULT_MODELS)
+  const baseModels = (state.meta.models && state.meta.models.length ? state.meta.models : DEFAULT_MODELS)
     .map((m) => m.trim())
     .filter(Boolean);
+  const models = orderModelsForTier(baseModels, tier);
 
   const now = Date.now();
   let lastError = null;
@@ -176,7 +204,8 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
             systemInstruction,
             contents,
             jsonMode,
-            temperature
+            temperature,
+            tier
           });
 
           // Mark success
@@ -184,7 +213,6 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
           state.runtimeAI.activeKeyIdx = idx;
           state.runtimeAI.activeModel = model;
           state.runtimeAI.keyStates[idx] = 'ok';
-          notify();
 
           return {
             text,
@@ -199,7 +227,8 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
             throw err;
           }
           if (err.code === 'TIMEOUT') {
-            // If a heavy thinking model stalls under load, cascade seamlessly to next key / faster model
+            // Cool down stalled pair for 3 min so subsequent messages immediately hit the fast ~2s model
+            cooldowns.set(pk, Date.now() + 3 * 60 * 1000);
             continue;
           }
 
@@ -214,7 +243,7 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
           if (err.status === 403 && lowMsg.includes('free tier')) {
             state.runtimeAI.keyStates[idx] = 'error';
             err.message = `На Ключе ${idx + 1} отключён бесплатный лимит API (или VPN в ЕС — нужен США/Япония/Сингапур).`;
-            notify();
+            if (state.view === 'settings') notify();
             continue;
           }
 
@@ -223,7 +252,7 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
             const waitMs = lowMsg.includes('day') || lowMsg.includes('daily') ? 15 * 60 * 1000 : 65 * 1000;
             cooldowns.set(pk, Date.now() + waitMs);
             state.runtimeAI.keyStates[idx] = 'limit';
-            notify();
+            if (state.view === 'settings') notify();
             continue;
           }
 
@@ -236,12 +265,12 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
           // Invalid API key -> mark key error and try next key
           if (err.status === 400 && lowMsg.includes('api key')) {
             state.runtimeAI.keyStates[idx] = 'error';
-            notify();
+            if (state.view === 'settings') notify();
             continue;
           }
           if (err.status === 401 || err.status === 403) {
             state.runtimeAI.keyStates[idx] = 'error';
-            notify();
+            if (state.view === 'settings') notify();
             continue;
           }
 

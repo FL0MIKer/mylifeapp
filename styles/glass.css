@@ -320,22 +320,37 @@ button.ice-pill:active {
 .dock-tab {
   position: relative;
   z-index: 1;
-  padding: 9px 6px;
+  padding: 6px 4px;
   border-radius: var(--r-pill);
-  font-size: 12.5px;
+  font-size: 10.5px;
   font-weight: 500;
-  color: rgba(232, 235, 240, 0.66);
-  text-align: center;
+  line-height: 1.1;
+  color: rgba(232, 235, 240, 0.62);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   transition: color 0.22s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.dock-tab svg {
+  opacity: 0.78;
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .dock-tab:active {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 .dock-tab.active {
   color: #ffffff;
   font-weight: 600;
+}
+
+.dock-tab.active svg {
+  opacity: 1;
+  transform: translateY(-0.5px);
 }
 
 /* Detached Dark Transparent Glass "?" Orb (Dock + Header) */
@@ -571,11 +586,15 @@ button.ice-pill:active {
 }
 
 .msg-new-ai {
-  animation: msgPopAi 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: msgPopAi 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .msg-new-user {
-  animation: msgPopUser 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: msgPopUser 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.goal-pulse {
+  animation: goalPulse 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .fix-card-anim {
@@ -685,13 +704,19 @@ button.ice-pill:active {
 }
 
 @keyframes msgPopAi {
-  from { opacity: 0; transform: translate3d(-8px, 8px, 0) scale(0.96); }
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.98); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes msgPopUser {
-  from { opacity: 0; transform: translate3d(8px, 8px, 0) scale(0.96); }
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.98); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes goalPulse {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
 }
 
 @keyframes fixExpand {
