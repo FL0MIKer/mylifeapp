@@ -1,4 +1,4 @@
-const CACHE_NAME = 'prism-v24';
+const CACHE_NAME = 'prism-v25';
 
 const APP_SHELL = [
   './',
@@ -8,9 +8,9 @@ const APP_SHELL = [
   './icons/icon-512.png',
   './icons/icon-192.svg',
   './icons/icon-512.svg',
-  './styles/tokens.css',
-  './styles/glass.css',
-  './styles/app.css',
+  './styles/tokens.css?v=25',
+  './styles/glass.css?v=25',
+  './styles/app.css?v=25',
   './src/main.js',
   './src/state/db.js',
   './src/state/history.js',
@@ -34,7 +34,15 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.all(
+        APP_SHELL.map((url) =>
+          fetch(new Request(url, { cache: 'reload' }))
+            .then((res) => (res && res.ok ? cache.put(url, res) : null))
+            .catch(() => null)
+        )
+      ))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -56,9 +64,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with cache fallback: fresh GitHub Pages updates immediately when online, full offline fallback in metro
+  // Network-first bypassing stale 10-min GitHub Pages HTTP cache, with full offline fallback in metro
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();
