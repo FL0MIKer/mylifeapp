@@ -78,6 +78,7 @@ export const state = {
   askHistory: [],
   askBusy: false,
   busy: false,
+  pendingChatMsg: null, // { key, id, role: 'user', text } shown optimistically while AI replies
   toast: null,
   expandedFixes: {},
   navTransition: 'none', // 'none' | 'forward' | 'back' | 'tab-left' | 'tab-right'

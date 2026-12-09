@@ -199,92 +199,97 @@ export function renderLessonView(opts = {}) {
     `;
   }
 
-  // Step 4: Live Dialogue with Goal Bar & Summary
+  // Step 4: Live Dialogue with Goal Bar & Summary (Native Flex Messenger Shell)
   const dlg = content.dialogue;
   const target = dlg.targetCount || 3;
   const goalCount = prog.goalCount || 0;
   const goalPct = Math.min(100, Math.round((goalCount / target) * 100));
-  const messages = prog.dialogueMessages && prog.dialogueMessages.length
+  const baseMessages = prog.dialogueMessages && prog.dialogueMessages.length
     ? prog.dialogueMessages
     : [{ id: 'open', role: 'ai', text: dlg.openingLine, ts: Date.now() }];
-  const userTurns = messages.filter((m) => m.role === 'user').length;
-  const composerCls = `composer-wrap${state.askOpen ? ' composer-hidden' : ''}${opts.composerEnter ? ' composer-enter' : ''}`;
+  const pending = state.pendingChatMsg && state.pendingChatMsg.key === `unit-${unitId}`
+    ? state.pendingChatMsg
+    : null;
+  const messages = pending ? [...baseMessages, pending] : baseMessages;
+  const userTurns = baseMessages.filter((m) => m.role === 'user').length;
+  const composerCls = `composer-dock${state.askOpen ? ' composer-hidden' : ''}${opts.composerEnter ? ' composer-enter' : ''}`;
 
   return `
-    ${headerHtml}
-    <main class="screen chat-screen${mainAnimCls}" style="padding-top:12px;">
-      <!-- Slim Goal Tracker -->
-      <div class="glass-inset card-pad-sm col gap-2">
-        <div class="row-between" style="font-size:11.5px;">
-          <span class="muted truncate">${esc(dlg.goalLabel)}</span>
-          <div class="row gap-2" style="flex-shrink:0;">
-            <span class="ice tabular" style="font-weight:600;">${Math.min(goalCount, target)} / ${target}</span>
-            ${userTurns >= 2 && !prog.summary ? `
-              <button class="ice-pill badge" style="padding:3px 9px;" data-action="finish-unit-dialogue" ${state.busy ? 'disabled' : ''}>Итог</button>
-            ` : ''}
-          </div>
-        </div>
-        <div class="bar-track slim"><div class="bar-ice" style="width:${goalPct}%;"></div></div>
-      </div>
-
-      ${prog.summary ? `
-        <section class="glass card-pad col gap-2 reveal-up">
-          <div class="row-between">
-            <div class="row gap-2">
-              <span class="dot ${prog.summary.verdict === 'mastered' ? 'dot-ok' : 'dot-warn'}"></span>
-              <span class="title-sm">${prog.summary.verdict === 'mastered' ? 'Юнит усвоен' : 'Лучше повторить позже'}</span>
+    <div class="chat-layout">
+      ${headerHtml}
+      <main id="chatScroll" class="chat-scroll${mainAnimCls}">
+        <!-- Slim Goal Tracker -->
+        <div class="glass-inset card-pad-sm col gap-2" style="flex-shrink:0;">
+          <div class="row-between" style="font-size:11.5px;">
+            <span class="muted truncate">${esc(dlg.goalLabel)}</span>
+            <div class="row gap-2" style="flex-shrink:0;">
+              <span class="ice tabular" style="font-weight:600;">${Math.min(goalCount, target)} / ${target}</span>
+              ${userTurns >= 2 && !prog.summary ? `
+                <button class="ice-pill badge" style="padding:3px 9px;" data-action="finish-unit-dialogue" ${state.busy ? 'disabled' : ''}>Итог</button>
+              ` : ''}
             </div>
-            <span class="ice-pill badge">${esc(prog.summary.overallLevel || state.meta.learnerProfile.overallLevel)}</span>
           </div>
-          <div class="muted" style="font-size:13px;">${esc(prog.summary.summaryRu)}</div>
-          <div class="row gap-2" style="margin-top:4px;">
-            <button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">Ещё раз</button>
-            <button class="btn-primary" style="flex:1;" data-action="nav" data-view="study">К курсу</button>
-          </div>
-        </section>
-      ` : ''}
+          <div class="bar-track slim"><div class="bar-ice" style="width:${goalPct}%;"></div></div>
+        </div>
 
-      <!-- Chat Feed -->
-      <div id="chatFeed" class="chat-feed">
-        ${messages.map((m) => {
-          const isNew = newMsgIds.has(m.id);
-          if (m.role === 'ai') {
+        ${prog.summary ? `
+          <section class="glass card-pad col gap-2 reveal-up" style="flex-shrink:0;">
+            <div class="row-between">
+              <div class="row gap-2">
+                <span class="dot ${prog.summary.verdict === 'mastered' ? 'dot-ok' : 'dot-warn'}"></span>
+                <span class="title-sm">${prog.summary.verdict === 'mastered' ? 'Юнит усвоен' : 'Лучше повторить позже'}</span>
+              </div>
+              <span class="ice-pill badge">${esc(prog.summary.overallLevel || state.meta.learnerProfile.overallLevel)}</span>
+            </div>
+            <div class="muted" style="font-size:13px;">${esc(prog.summary.summaryRu)}</div>
+            <div class="row gap-2" style="margin-top:4px;">
+              <button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">Ещё раз</button>
+              <button class="btn-primary" style="flex:1;" data-action="nav" data-view="study">К курсу</button>
+            </div>
+          </section>
+        ` : ''}
+
+        <!-- Chat Feed -->
+        <div id="chatFeed" class="chat-feed">
+          ${messages.map((m) => {
+            const isNew = newMsgIds.has(m.id);
+            if (m.role === 'ai') {
+              return `
+                <div class="msg-wrap ai${isNew ? ' msg-new-ai' : ''}">
+                  <div class="bubble bubble-ai">${esc(m.text)}</div>
+                </div>
+              `;
+            }
+            const expanded = Boolean(state.expandedFixes[m.id]);
             return `
-              <div class="msg-wrap ai${isNew ? ' msg-new-ai' : ''}">
-                <div class="bubble bubble-ai">${esc(m.text)}</div>
+              <div class="msg-wrap user${isNew ? ' msg-new-user' : ''}">
+                <div class="bubble bubble-user">${esc(m.text)}</div>
+                ${renderFixChip(m.id, m.correction, expanded)}
               </div>
             `;
-          }
-          const expanded = Boolean(state.expandedFixes[m.id]);
-          return `
-            <div class="msg-wrap user${isNew ? ' msg-new-user' : ''}">
-              <div class="bubble bubble-user">${esc(m.text)}</div>
-              ${renderFixChip(m.id, m.correction, expanded)}
+          }).join('')}
+
+          ${state.busy ? `
+            <div class="msg-wrap ai msg-new-ai">
+              <div class="bubble bubble-ai"><div class="typing"><span></span><span></span><span></span></div></div>
             </div>
-          `;
-        }).join('')}
+          ` : ''}
+        </div>
+      </main>
 
-        ${state.busy ? `
-          <div class="msg-wrap ai msg-new-ai">
-            <div class="bubble bubble-ai"><div class="typing"><span></span><span></span><span></span></div></div>
-          </div>
-        ` : ''}
+      <!-- Bottom Composer (Docked in Flex Column Above Keyboard) -->
+      <div class="${composerCls}">
+        <form id="unitChatForm" class="composer-box">
+          <textarea
+            id="unitChatInput"
+            class="composer-input"
+            rows="1"
+            name="message"
+            placeholder="Напиши ответ на английском…"
+          ></textarea>
+          <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">↑</button>
+        </form>
       </div>
-    </main>
-
-    <!-- Sticky Bottom Composer -->
-    <div class="${composerCls}">
-      <form id="unitChatForm" class="composer-box">
-        <textarea
-          id="unitChatInput"
-          class="composer-input"
-          rows="1"
-          name="message"
-          placeholder="Напиши ответ на английском…"
-          ${state.busy ? 'disabled' : ''}
-        ></textarea>
-        <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">↑</button>
-      </form>
     </div>
   `;
 }

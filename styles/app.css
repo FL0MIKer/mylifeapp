@@ -12,6 +12,55 @@
   padding-bottom: calc(92px + var(--safe-bottom));
 }
 
+/* Native Flex-Column Messenger Shell (keyboard never pushes AI messages off-screen) */
+.chat-layout {
+  height: var(--app-h, 100dvh);
+  max-height: var(--app-h, 100dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chat-layout .chat-header {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.composer-dock {
+  flex-shrink: 0;
+  padding: 6px 12px calc(10px + var(--safe-bottom));
+  background: linear-gradient(180deg, rgba(10, 11, 14, 0) 0%, rgba(10, 11, 14, 0.88) 38%);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, visibility 0.22s ease;
+}
+
+.composer-dock.composer-hidden {
+  transform: translate3d(0, 24px, 0);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.composer-dock.composer-enter {
+  animation: composerDockRise 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes composerDockRise {
+  from { transform: translate3d(0, 26px, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
 .screen-header {
   display: flex;
   align-items: center;

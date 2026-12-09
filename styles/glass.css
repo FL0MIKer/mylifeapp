@@ -1,7 +1,7 @@
 /* Apple Liquid Glass Core Primitives & Motion System */
 
 .app-shell {
-  min-height: 100dvh;
+  min-height: var(--app-h, 100dvh);
   max-width: 480px;
   margin: 0 auto;
   position: relative;
@@ -314,7 +314,7 @@ button.ice-pill:active {
 .glass-sheet {
   width: 100%;
   max-width: 480px;
-  max-height: 86dvh;
+  max-height: calc(var(--app-h, 100dvh) - 24px);
   overflow-y: auto;
   background: linear-gradient(180deg, rgba(22, 25, 33, 0.985) 0%, rgba(12, 14, 19, 0.995) 100%);
   backdrop-filter: blur(34px) saturate(165%);

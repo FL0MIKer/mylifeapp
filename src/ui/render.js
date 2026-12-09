@@ -263,7 +263,7 @@ function renderAskSheet(skipAnim = false) {
           `).join('')}
         </div>
 
-        <div id="askFeed" class="col gap-2" style="max-height:36dvh; overflow-y:auto; margin-bottom:12px;">
+        <div id="askFeed" class="col gap-2" style="max-height:calc(var(--app-h, 100dvh) * 0.36); overflow-y:auto; margin-bottom:12px;">
           ${state.askHistory.map((m, idx) => {
             const isNew = idx >= prevCount;
             const popCls = isNew ? (m.role === 'ai' ? ' msg-new-ai' : ' msg-new-user') : '';
@@ -375,6 +375,13 @@ export function renderApp() {
     chatDrafts[`drill-${state.drillSession.idx}`] = activeDrillInput.value;
   }
 
+  // Save chat scroll position before DOM update so toggling fixes never jumps scroll
+  const prevChatScroll = document.getElementById('chatScroll');
+  const prevChatScrollTop = prevChatScroll ? prevChatScroll.scrollTop : 0;
+  const prevChatWasNearBottom = prevChatScroll
+    ? (prevChatScroll.scrollHeight - prevChatScroll.scrollTop - prevChatScroll.clientHeight) < 80
+    : true;
+
   // Preserve search focus if user is actively typing in course search
   const wasSearchFocused = document.activeElement?.id === 'courseSearchInput';
   const searchSelStart = wasSearchFocused ? document.activeElement.selectionStart : null;
@@ -385,6 +392,7 @@ export function renderApp() {
 
   const viewChanged = lastRenderedView !== null && lastRenderedView !== state.view;
   const isFirstRender = lastRenderedView === null;
+  const hadStepTransition = state.stepTransition !== 'none';
   const navAnimMap = {
     forward: ' screen-forward',
     back: ' screen-back',
@@ -409,14 +417,18 @@ export function renderApp() {
   const weekChanged = skipScheduleAnim && lastScheduleWeek !== null && lastScheduleWeek !== curViewingWeek;
   const prevWeekSeg = weekChanged ? (lastScheduleWeek === 'lower' ? 1 : 0) : (curViewingWeek === 'lower' ? 1 : 0);
 
-  // Collect newly appended chat messages so only new bubbles animate
+  // Collect newly appended chat messages (including optimistic pending bubble) so only new bubbles animate
   let newMsgIds = new Set();
   if (state.view === 'lesson') {
     const prog = getUnitProgress(state.activeLessonId);
-    newMsgIds = collectNewMsgIds(`unit-${state.activeLessonId}`, prog.dialogueMessages || []);
+    const list = [...(prog.dialogueMessages || [])];
+    if (state.pendingChatMsg?.key === `unit-${state.activeLessonId}`) list.push(state.pendingChatMsg);
+    newMsgIds = collectNewMsgIds(`unit-${state.activeLessonId}`, list);
   } else if (state.view === 'freechat') {
     const chat = state.freeChats[state.activeChatId];
-    newMsgIds = collectNewMsgIds(`chat-${state.activeChatId}`, chat?.messages || []);
+    const list = [...(chat?.messages || [])];
+    if (state.pendingChatMsg?.key === `chat-${state.activeChatId}`) list.push(state.pendingChatMsg);
+    newMsgIds = collectNewMsgIds(`chat-${state.activeChatId}`, list);
   }
 
   const viewOpts = {
@@ -430,7 +442,7 @@ export function renderApp() {
     weekChanged,
     prevWeekSeg,
     newMsgIds,
-    composerEnter: viewChanged || state.stepTransition !== 'none'
+    composerEnter: viewChanged || hadStepTransition
   };
 
   let mainHtml = '';
@@ -515,14 +527,15 @@ export function renderApp() {
     }
   }
 
-  // Auto-scroll chat feed & ask sheet
+  // Auto-scroll chat container & ask sheet (keep latest AI message visible above keyboard)
   const askFeed = document.getElementById('askFeed');
   if (askFeed) askFeed.scrollTop = askFeed.scrollHeight;
-  if (state.view === 'freechat' || (state.view === 'lesson' && getUnitProgress(state.activeLessonId).step === 4)) {
-    const feed = document.getElementById('chatFeed');
-    if (feed && state.busy) {
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-    }
+
+  const chatScroll = document.getElementById('chatScroll');
+  if (chatScroll) {
+    if (window.scrollY !== 0) window.scrollTo(0, 0);
+    const shouldStickBottom = viewChanged || hadStepTransition || newMsgIds.size > 0 || state.busy || prevChatWasNearBottom;
+    chatScroll.scrollTop = shouldStickBottom ? chatScroll.scrollHeight : prevChatScrollTop;
   }
 }
 
@@ -995,9 +1008,18 @@ export function bindEvents() {
   root.addEventListener('click', handleActionClick);
   dockRoot?.addEventListener('click', handleActionClick);
 
-  // Inputs (Search, API Keys, Backup File)
+  // Inputs (Search, API Keys, Chat Auto-Grow)
   root.addEventListener('input', async (e) => {
     const el = e.target;
+    if (el.id === 'unitChatInput' || el.id === 'freeChatInput') {
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 110)}px`;
+      const chatScroll = document.getElementById('chatScroll');
+      if (chatScroll && (chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight) < 80) {
+        chatScroll.scrollTop = chatScroll.scrollHeight;
+      }
+      return;
+    }
     if (el.dataset.action === 'course-search') {
       state.courseSearch = el.value;
       notify();
@@ -1031,6 +1053,21 @@ export function bindEvents() {
       } catch (err) {
         showToast(err.message || 'Ошибка импорта', 'err');
       }
+    }
+  });
+
+  // When focusing chat input on mobile, keep page pinned at top & latest AI message visible above keyboard
+  root.addEventListener('focusin', (e) => {
+    const id = e.target?.id;
+    if (id === 'unitChatInput' || id === 'freeChatInput') {
+      const pin = () => {
+        window.scrollTo(0, 0);
+        const chatScroll = document.getElementById('chatScroll');
+        if (chatScroll) chatScroll.scrollTop = chatScroll.scrollHeight;
+      };
+      pin();
+      setTimeout(pin, 180);
+      setTimeout(pin, 380);
     }
   });
 
@@ -1164,6 +1201,7 @@ export function bindEvents() {
         if (!text || state.busy) return;
 
         const uid = state.activeLessonId;
+        const feedKey = `unit-${uid}`;
         const meta = getUnitMeta(uid);
         const content = getUnitContent(uid);
         const prog = getUnitProgress(uid);
@@ -1171,6 +1209,13 @@ export function bindEvents() {
           ? prog.dialogueMessages
           : [{ id: 'open', role: 'ai', text: content.dialogue.openingLine, ts: Date.now() }];
 
+        // Clear input immediately on send & show optimistic user bubble right away
+        if (input) {
+          input.value = '';
+          input.style.height = '';
+        }
+        chatDrafts[feedKey] = '';
+        state.pendingChatMsg = { key: feedKey, id: `pend-${Date.now()}`, role: 'user', text };
         state.busy = true;
         notify();
         try {
@@ -1188,7 +1233,11 @@ export function bindEvents() {
             text: res.reply,
             ts: Date.now() + 1
           };
-          chatDrafts[`unit-${uid}`] = '';
+          // Pre-mark committed userMsg as already seen so only AI reply pops in (no double animation)
+          if (!seenMsgIds[feedKey]) seenMsgIds[feedKey] = new Set();
+          seenMsgIds[feedKey].add(userMsg.id);
+          state.pendingChatMsg = null;
+
           const nextGoal = (prog.goalCount || 0) + (res.goalHit ? 1 : 0);
           await saveUnitProgress(uid, {
             dialogueMessages: [...prevMsgs, userMsg, aiMsg],
@@ -1203,6 +1252,10 @@ export function bindEvents() {
             });
           }
           await markEnglishToday();
+        } catch (err) {
+          state.pendingChatMsg = null;
+          if (!chatDrafts[feedKey]) chatDrafts[feedKey] = text;
+          throw err;
         } finally {
           state.busy = false;
           notify();
@@ -1217,7 +1270,15 @@ export function bindEvents() {
 
         const chat = state.freeChats[state.activeChatId];
         if (!chat) return;
+        const feedKey = `chat-${chat.id}`;
 
+        // Clear input immediately on send & show optimistic user bubble right away
+        if (input) {
+          input.value = '';
+          input.style.height = '';
+        }
+        chatDrafts[feedKey] = '';
+        state.pendingChatMsg = { key: feedKey, id: `fpend-${Date.now()}`, role: 'user', text };
         state.busy = true;
         notify();
         try {
@@ -1235,7 +1296,10 @@ export function bindEvents() {
             text: res.reply,
             ts: Date.now() + 1
           };
-          chatDrafts[`chat-${chat.id}`] = '';
+          if (!seenMsgIds[feedKey]) seenMsgIds[feedKey] = new Set();
+          seenMsgIds[feedKey].add(userMsg.id);
+          state.pendingChatMsg = null;
+
           chat.messages = [...(chat.messages || []), userMsg, aiMsg];
           await saveFreeChat(chat);
           if (res.correction) await recordError(res.correction);
@@ -1246,6 +1310,10 @@ export function bindEvents() {
             });
           }
           await markEnglishToday();
+        } catch (err) {
+          state.pendingChatMsg = null;
+          if (!chatDrafts[feedKey]) chatDrafts[feedKey] = text;
+          throw err;
         } finally {
           state.busy = false;
           notify();
@@ -1257,6 +1325,7 @@ export function bindEvents() {
         const input = form.querySelector('input');
         const q = (input?.value || '').trim();
         if (!q || state.askBusy) return;
+        if (input) input.value = '';
         await handleAskSubmit(q);
         return;
       }

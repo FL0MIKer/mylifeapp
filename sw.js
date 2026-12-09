@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mylifeapp-v6';
+const CACHE_NAME = 'mylifeapp-v7';
 
 const APP_SHELL = [
   './',
