@@ -1132,18 +1132,11 @@ export function bindEvents() {
     }
   });
 
-  // When focusing chat input on mobile, keep page pinned at top & latest AI message visible above keyboard
+  // When focusing chat input on mobile, keep page pinned cleanly without multi-step scroll jumps
   root.addEventListener('focusin', (e) => {
     const id = e.target?.id;
     if (id === 'unitChatInput' || id === 'freeChatInput') {
-      const pin = () => {
-        window.scrollTo(0, 0);
-        const chatScroll = document.getElementById('chatScroll');
-        if (chatScroll) chatScroll.scrollTop = chatScroll.scrollHeight;
-      };
-      pin();
-      setTimeout(pin, 180);
-      setTimeout(pin, 380);
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
     }
   });
 

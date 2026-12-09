@@ -11,7 +11,7 @@ export function renderLessonView(opts = {}) {
   const content = getUnitContent(unitId);
   const step = prog.step || 1;
   const mainAnimCls = opts.screenAnim || opts.stepAnim || '';
-  const headerAnimCls = opts.headerAnim ? ' header-enter' : '';
+  const headerAnimCls = opts.headerAnim && !(step === 4 && content) ? ' header-enter' : '';
   const newMsgIds = opts.newMsgIds || new Set();
 
   // Header with relocated "?" orb in top-right
@@ -218,12 +218,14 @@ export function renderLessonView(opts = {}) {
     : null;
   const messages = pending ? [...baseMessages, pending] : baseMessages;
   const userTurns = baseMessages.filter((m) => m.role === 'user').length;
-  const composerCls = `composer-dock${state.askOpen ? ' composer-hidden' : ''}${opts.composerEnter ? ' composer-enter' : ''}`;
+  const composerCls = `composer-dock${state.askOpen ? ' composer-hidden' : ''}`;
+  const layoutAnimCls = opts.screenAnim || '';
+  const scrollAnimCls = !opts.screenAnim && opts.stepAnim ? opts.stepAnim : '';
 
   return `
-    <div class="chat-layout">
+    <div class="chat-layout${layoutAnimCls}">
       ${headerHtml}
-      <main id="chatScroll" class="chat-scroll${mainAnimCls}">
+      <main id="chatScroll" class="chat-scroll${scrollAnimCls}">
         <!-- Slim Goal Tracker -->
         <div class="glass-inset card-pad-sm col gap-2" style="flex-shrink:0;">
           <div class="row-between" style="font-size:11.5px;">

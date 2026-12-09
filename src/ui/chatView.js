@@ -19,14 +19,13 @@ export function renderChatView(opts = {}) {
   const userTurns = baseMsgs.filter((m) => m.role === 'user').length;
   const activeModelShort = (state.runtimeAI.activeModel || state.meta.models?.[0] || 'hydrogen')
     .replace(/^gemini-/, '');
-  const headerAnimCls = opts.headerAnim ? ' header-enter' : '';
   const mainAnimCls = opts.screenAnim || '';
   const newMsgIds = opts.newMsgIds || new Set();
-  const composerCls = `composer-dock${state.askOpen ? ' composer-hidden' : ''}${opts.composerEnter ? ' composer-enter' : ''}`;
+  const composerCls = `composer-dock${state.askOpen ? ' composer-hidden' : ''}`;
 
   return `
-    <div class="chat-layout">
-      <header class="chat-header${headerAnimCls}">
+    <div class="chat-layout${mainAnimCls}">
+      <header class="chat-header">
         <div class="row-between">
           <button class="btn-icon" data-action="go-back" data-fallback="study" data-study-tab="chats" aria-label="Назад">←</button>
           <div class="col min-w-0" style="text-align:center; flex:1;">
@@ -40,7 +39,7 @@ export function renderChatView(opts = {}) {
         </div>
       </header>
 
-      <main id="chatScroll" class="chat-scroll${mainAnimCls}">
+      <main id="chatScroll" class="chat-scroll">
         ${chat.lastSummary ? `
           <section class="glass card-pad col gap-2 reveal-up" style="flex-shrink:0;">
             <div class="row-between">
