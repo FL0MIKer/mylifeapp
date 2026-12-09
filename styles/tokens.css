@@ -73,6 +73,15 @@ button {
   cursor: pointer;
 }
 
+button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+button:focus-visible {
+  outline: 1.5px solid var(--ice-border);
+  outline-offset: 2px;
+}
+
 a {
   color: var(--ice);
   text-decoration: none;

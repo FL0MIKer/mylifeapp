@@ -265,7 +265,11 @@ export function renderDock() {
   let scrim = dockRoot.querySelector('.dock-scrim');
   if (!wrap) {
     dockRoot.innerHTML = `
-      <div class="dock-scrim${isMain ? '' : ' dock-hidden'}" aria-hidden="true"></div>
+      <div class="dock-scrim${isMain ? '' : ' dock-hidden'}" aria-hidden="true">
+        <div class="dock-blur-layer dock-blur-1"></div>
+        <div class="dock-blur-layer dock-blur-2"></div>
+        <div class="dock-blur-layer dock-blur-3"></div>
+      </div>
       <nav class="dock-wrap${isMain ? '' : ' dock-hidden'}" aria-label="Навигация">
         <div class="dock-capsule">
           <div class="dock-indicator" style="--tab-idx:${tabIdx};"></div>
