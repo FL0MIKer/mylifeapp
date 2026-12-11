@@ -150,7 +150,7 @@ export function renderLessonView(opts = {}) {
           return `
             <section class="glass card-pad col gap-2">
               <div class="row-between" style="margin-bottom:4px;">
-                <span class="kicker ice">Полезные фразы · ${vocabList.length}</span>
+                <span class="kicker ice">Слова и фразы · ${vocabList.length}</span>
                 ${unsavedCount > 0 ? `
                   <button class="ice" style="font-size:11.5px; font-weight:500;" data-action="save-unit-vocab-all" data-unit="${unitId}">Добавить все</button>
                 ` : `<span class="dim" style="font-size:11px;">Все в словаре</span>`}
@@ -281,9 +281,11 @@ export function renderLessonView(opts = {}) {
           <div class="row gap-2" style="flex-shrink:0;">
             <span class="${goalDone ? 'dot dot-ok' : ''}"></span>
             <span class="ice tabular${opts.goalJustHit ? ' goal-pulse' : ''}" style="font-size:12px; font-weight:600;">${Math.min(goalCount, target)} / ${target}</span>
-            ${(userTurns >= 2 || goalDone) && !prog.summary ? `
-              <button class="${goalDone ? 'btn-primary' : 'ice-pill badge'}" style="${goalDone ? 'padding:4px 12px; font-size:11.5px; border-radius:999px;' : 'padding:3px 10px; font-size:11.5px;'}" data-action="finish-unit-dialogue" ${state.busy ? 'disabled' : ''}>Итог</button>
-            ` : ''}
+            ${goalDone && !prog.summary ? `
+              <button class="btn-primary" style="padding:4px 12px; font-size:11.5px; border-radius:999px;" data-action="finish-unit-dialogue" ${state.busy ? 'disabled' : ''}>Итог</button>
+            ` : (!goalDone && userTurns >= 6 && !prog.summary ? `
+              <button class="glass-pill badge" style="padding:3px 10px; font-size:11.5px;" data-action="finish-unit-dialogue" ${state.busy ? 'disabled' : ''}>Разбор</button>
+            ` : '')}
           </div>
         </div>
         <div class="bar-track slim"><div class="bar-ice" style="width:${goalPct}%;"></div></div>
@@ -327,14 +329,9 @@ export function renderLessonView(opts = {}) {
               </div>
               <div class="muted" style="font-size:13px;">${esc(prog.summary.summaryRu)}</div>
               <div class="row gap-2" style="margin-top:4px;">
-                ${prog.status !== 'mastered'
-                  ? `<button class="btn-secondary" style="flex:1;" data-action="mark-unit-mastered">Засчитать</button>`
-                  : `<button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">Ещё раз</button>`}
+                <button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">${prog.status === 'mastered' ? 'Ещё раз' : 'Пройти заново'}</button>
                 <button class="btn-primary" style="flex:1;" data-action="nav" data-view="study">К курсу</button>
               </div>
-              ${prog.status !== 'mastered' ? `
-                <button class="muted" style="font-size:12px; padding-top:4px;" data-action="reset-unit-dialogue">Пройти диалог заново</button>
-              ` : ''}
             </section>
           ` : ''}
         </div>

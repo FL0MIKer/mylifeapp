@@ -95,7 +95,7 @@ function renderVocabTab() {
     <section class="glass card-pad col gap-3">
       <div class="row-between">
         <div class="title-sm">Карточки</div>
-        <span class="muted tabular" style="font-size:11.5px;">${list.length} фраз · усвоено ${masteredCount}</span>
+        <span class="muted tabular" style="font-size:11.5px;">${list.length} шт. · усвоено ${masteredCount}</span>
       </div>
 
       ${list.length > 0 ? `
@@ -104,15 +104,15 @@ function renderVocabTab() {
         </button>
       ` : `
         <button class="btn-primary w-full" data-action="generate-vocab-pack" ${state.busy ? 'disabled' : ''}>
-          ${state.busy ? 'Подбираю 5 фраз…' : '+ Подобрать 5 живых фраз'}
+          ${state.busy ? 'Подбираю…' : '+ Подобрать 5 слов и фраз'}
         </button>
       `}
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <button class="btn-secondary" style="font-size:12.5px;" data-action="generate-vocab-pack" ${state.busy ? 'disabled' : ''}>
-          ${state.busy ? 'Загрузка…' : '+ 5 новых фраз'}
+          ${state.busy ? 'Загрузка…' : '+ 5 слов и фраз'}
         </button>
-        <button class="btn-secondary" style="font-size:12.5px;" data-action="open-add-vocab">Своя фраза</button>
+        <button class="btn-secondary" style="font-size:12.5px;" data-action="open-add-vocab">Своё слово</button>
       </div>
     </section>
 
@@ -142,7 +142,7 @@ function renderVocabTab() {
       </div>
     ` : `
       <div class="muted" style="text-align:center; padding:18px 8px; font-size:13px;">
-        Сохраняй полезные фразы прямо из уроков и правок, или нажми + Подобрать 5 живых фраз
+        Сохраняй слова и фразы прямо из уроков и правок, или нажми + Подобрать 5 слов и фраз
       </div>
     `}
   `;

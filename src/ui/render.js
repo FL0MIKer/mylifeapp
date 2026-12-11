@@ -379,9 +379,9 @@ function renderAddVocabModal(skipAnim = false) {
     <div class="sheet-backdrop${animCls}" data-action="close-add-vocab">
       <div class="glass-sheet${animCls}">
         <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
-        <div class="title-md" style="margin-bottom:14px;">Новая фраза</div>
+        <div class="title-md" style="margin-bottom:14px;">Новое слово или фраза</div>
         <form id="addVocabForm" class="col gap-3">
-          <input class="field" name="en" placeholder="Английская фраза" required />
+          <input class="field" name="en" placeholder="Слово или фраза на английском" required />
           <input class="field" name="ru" placeholder="Перевод" required />
           <input class="field" name="example" placeholder="Пример (необязательно)" />
           <div class="row gap-2">
@@ -405,7 +405,7 @@ function renderRefreshUnitModal(skipAnim = false) {
         <div class="col gap-3">
           <div class="title-md">Обновить Unit ${meta?.id || ''}</div>
           <div class="muted" style="font-size:13.5px; line-height:1.45;">
-            Соберу новые фразы, полезные связки и свежий сценарий диалога с учётом твоих последних ошибок.
+            Соберу новые задания, слова, фразы и свежий сценарий диалога с учётом твоих последних ошибок.
           </div>
           <div class="row gap-2" style="margin-top:4px;">
             <button type="button" class="btn-secondary" data-action="close-refresh-unit">Отмена</button>
@@ -887,14 +887,23 @@ export function bindEvents() {
       if (action === 'finish-unit-dialogue') {
         const uid = state.activeLessonId;
         const meta = getUnitMeta(uid);
+        const content = getUnitContent(uid);
         const prog = getUnitProgress(uid);
+        const target = content?.dialogue?.targetCount || 3;
+        const goalCount = prog.goalCount || 0;
+        const goalDone = goalCount >= target;
         state.busy = true;
         notify();
         try {
-          const res = await summarizeUnitDialogue(meta, prog.dialogueMessages || []);
-          const verdict = res.verdict === 'mastered' ? 'mastered' : 'review';
+          const res = await summarizeUnitDialogue(meta, prog.dialogueMessages || [], {
+            goalLabel: content?.dialogue?.goalLabel || meta?.title,
+            goalCount,
+            target
+          });
+          // Hard guard: a unit can NEVER be marked mastered unless the dialogue goal was actually met
+          const verdict = goalDone && res.verdict === 'mastered' ? 'mastered' : 'review';
           state.busy = false;
-          await saveUnitProgress(uid, { status: verdict, summary: res });
+          await saveUnitProgress(uid, { status: verdict, summary: { ...res, verdict } });
           if (res.resolvedErrorTags?.length) {
             await resolveErrorsByTags(res.resolvedErrorTags, { full: true });
           }
@@ -903,22 +912,13 @@ export function bindEvents() {
             vocabLevel: res.vocabLevel || state.meta.learnerProfile.vocabLevel,
             overallLevel: res.overallLevel || state.meta.learnerProfile.overallLevel
           });
-          showToast(verdict === 'mastered' ? `Unit ${uid} усвоен` : 'Итог готов');
+          showToast(verdict === 'mastered' ? `Unit ${uid} усвоен` : 'Нужно ещё немного практики');
         } finally {
           if (state.busy) {
             state.busy = false;
             notify();
           }
         }
-        return;
-      }
-
-      if (action === 'mark-unit-mastered') {
-        const uid = state.activeLessonId;
-        const prog = getUnitProgress(uid);
-        const nextSummary = prog.summary ? { ...prog.summary, verdict: 'mastered' } : null;
-        await saveUnitProgress(uid, { status: 'mastered', summary: nextSummary });
-        showToast(`Unit ${uid} засчитан`);
         return;
       }
 
@@ -1063,7 +1063,7 @@ export function bindEvents() {
             state.cardSession = { queue: due, total: due.length, doneCount: 0, remembered: 0, flipped: false, done: due.length === 0 };
             notify();
           }
-          showToast(count > 0 ? `Добавлено фраз: ${count}` : 'Новых фраз не нашлось');
+          showToast(count > 0 ? `Добавлено в словарь: ${count}` : 'Новых слов не нашлось');
         } finally {
           if (state.busy) {
             state.busy = false;
@@ -1535,8 +1535,11 @@ export function bindEvents() {
           state.pendingChatMsg = null;
 
           // Clear busy BEFORE first state commit so .typing vanishes cleanly in a single render with aiMsg (zero jitter!)
-          const nextGoal = (prog.goalCount || 0) + (res.goalHit ? 1 : 0);
-          if (res.goalHit) goalJustHit = true;
+          // Never count a goalHit if the learner made a grammar error on THIS unit's own rule
+          const isUnitGrammarError = Boolean(res.correction && Number(res.correction.relatedUnit) === uid);
+          const validGoalHit = Boolean(res.goalHit) && !isUnitGrammarError;
+          const nextGoal = (prog.goalCount || 0) + (validGoalHit ? 1 : 0);
+          if (validGoalHit) goalJustHit = true;
           state.busy = false;
           await saveUnitProgress(uid, {
             dialogueMessages: [...prevMsgs, userMsg, aiMsg],

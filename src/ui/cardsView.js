@@ -13,7 +13,8 @@ function maskPhraseInExample(example, phrase) {
     .trim();
   const target = core.length >= 3 ? core : ph;
   const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(escaped, 'i');
+  const isSingleWord = !/\s/.test(target);
+  const re = isSingleWord ? new RegExp(`\\b${escaped}[a-z]*\\b`, 'i') : new RegExp(escaped, 'i');
   if (re.test(ex)) {
     return ex.replace(re, '_____');
   }
@@ -62,7 +63,7 @@ export function renderCardsView(opts = {}) {
           <div class="col gap-2" style="margin-top:6px;">
             <button class="btn-primary w-full" data-action="go-back" data-fallback="study" data-study-tab="vocab">К словарю</button>
             <button class="btn-secondary w-full" data-action="generate-vocab-pack" ${state.busy ? 'disabled' : ''}>
-              ${state.busy ? 'Подбираю фразы…' : '+ 5 новых фраз'}
+              ${state.busy ? 'Подбираю…' : '+ 5 слов и фраз'}
             </button>
           </div>
         </section>

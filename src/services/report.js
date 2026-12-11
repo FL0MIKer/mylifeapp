@@ -43,7 +43,7 @@ export function buildProgressReport() {
     `Дата: ${new Date().toISOString().slice(0, 10)}`,
     `Уровень: общий ${p.overallLevel} | грамматика ${p.grammarLevel} | словарь ${p.vocabLevel}`,
     `Активность: дней английского ${engDaysCount} | зал ${gymDaysCount}`,
-    `Словарь: ${vocabTotal} фраз (усвоено ${vocabMastered})`,
+  `Словарь: ${vocabTotal} слов и фраз (усвоено ${vocabMastered})`,
     `Текущий юнит: Unit ${state.meta.activeUnitId}`,
     `Усвоено (${mastered.length}/115): ${mastered.length ? mastered.join(', ') : 'пока нет'}`,
     `На повтор: ${review.length ? review.join('; ') : 'нет'}`,
