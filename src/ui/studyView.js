@@ -1,7 +1,7 @@
 import { state, getUnitProgress, getDueVocab } from '../state/store.js';
 import { MURPHY_RED_BLOCKS } from '../data/murphyRed.js';
 import { CURATED_UNITS } from '../data/curatedUnits.js';
-import { esc, formatRelativeDate } from './utils.js';
+import { esc } from './utils.js';
 import { ICONS } from './icons.js';
 
 function renderCourseTab() {
@@ -142,47 +142,15 @@ function renderVocabTab() {
       </div>
     ` : `
       <div class="muted" style="text-align:center; padding:18px 8px; font-size:13px;">
-        Сохраняй полезные фразы прямо из уроков и правок, или нажми «+ Подобрать 5 живых фраз»
+        Сохраняй полезные фразы прямо из уроков и правок, или нажми + Подобрать 5 живых фраз
       </div>
     `}
   `;
 }
 
-function renderChatsTab() {
-  const chats = Object.values(state.freeChats || {}).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-
-  return `
-    <button class="btn-primary w-full" data-action="prompt-new-chat">+ Новый диалог</button>
-
-    <div class="col gap-2">
-      ${chats.map((c) => {
-        const msgs = c.messages || [];
-        const last = msgs[msgs.length - 1];
-        const fixCount = msgs.filter((m) => m.correction).length;
-        return `
-          <button class="glass card-pad-sm col gap-2 w-full" style="text-align:left;" data-action="open-chat" data-id="${esc(c.id)}">
-            <div class="row-between w-full">
-              <div class="row gap-2 min-w-0">
-                <span class="dot dot-ice"></span>
-                <span class="truncate" style="font-size:14px; font-weight:600;">${esc(c.title)}</span>
-              </div>
-              <span class="muted" style="font-size:11px; flex-shrink:0;">${esc(formatRelativeDate(c.updatedAt))}</span>
-            </div>
-            <div class="muted truncate" style="font-size:12.5px;">${esc(last ? last.text : c.topic)}</div>
-            <div class="row gap-2 dim" style="font-size:11px;">
-              <span>${msgs.length} сообщ.</span>
-              ${fixCount ? `<span>·</span><span>${fixCount} правок</span>` : ''}
-            </div>
-          </button>
-        `;
-      }).join('')}
-    </div>
-  `;
-}
-
 export function renderStudyView(opts = {}) {
-  const segMap = { course: 0, vocab: 1, chats: 2 };
-  const segTo = segMap[state.studyTab] ?? 0;
+  const activeTab = state.studyTab === 'vocab' ? 'vocab' : 'course';
+  const segTo = activeTab === 'vocab' ? 1 : 0;
   const segFrom = typeof opts.prevStudySeg === 'number' ? opts.prevStudySeg : segTo;
   const screenCls = `screen${opts.screenAnim || ''}`;
   const contentCls = opts.studyTabChanged ? 'col gap-3 tab-fade' : 'col gap-3';
@@ -198,15 +166,14 @@ export function renderStudyView(opts = {}) {
         <span class="glass-pill badge">Красный Мёрфи</span>
       </header>
 
-      <div class="seg-wrap seg-3">
+      <div class="seg-wrap">
         <div class="seg-indicator" style="--seg-idx:${segFrom};" data-seg-to="${segTo}"></div>
-        <button class="seg-btn ${state.studyTab === 'course' ? 'active' : ''}" data-action="study-tab" data-tab="course">Курс</button>
-        <button class="seg-btn ${state.studyTab === 'vocab' ? 'active' : ''}" data-action="study-tab" data-tab="vocab">Слова${dueCount > 0 ? ` · ${dueCount}` : ''}</button>
-        <button class="seg-btn ${state.studyTab === 'chats' ? 'active' : ''}" data-action="study-tab" data-tab="chats">Чаты</button>
+        <button class="seg-btn ${activeTab === 'course' ? 'active' : ''}" data-action="study-tab" data-tab="course">Курс</button>
+        <button class="seg-btn ${activeTab === 'vocab' ? 'active' : ''}" data-action="study-tab" data-tab="vocab">Слова${dueCount > 0 ? ` · ${dueCount}` : ''}</button>
       </div>
 
       <div class="${contentCls}">
-        ${state.studyTab === 'course' ? renderCourseTab() : state.studyTab === 'vocab' ? renderVocabTab() : renderChatsTab()}
+        ${activeTab === 'vocab' ? renderVocabTab() : renderCourseTab()}
       </div>
     </main>
   `;

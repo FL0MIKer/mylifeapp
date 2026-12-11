@@ -7,7 +7,6 @@ import {
   updateLearnerProfile,
   recordError,
   resolveErrorsByTags,
-  resolveErrorsForUnit,
   markEnglishToday,
   toggleGymDate,
   toggleCurrentWeekType,
@@ -23,8 +22,6 @@ import {
   removeVocabItem,
   reviewVocabItem,
   getDueVocab,
-  createFreeChat,
-  saveFreeChat,
   saveDiagnosticSession,
   saveDrillSession,
   getCurrentWeekType,
@@ -46,8 +43,6 @@ import {
   evaluateWarmupAnswer,
   runUnitDialogueTurn,
   summarizeUnitDialogue,
-  runFreeChatTurn,
-  summarizeFreeChat,
   askQuickQuestion,
   generateUnitOnDemand,
   generateVocabPack,
@@ -61,7 +56,6 @@ import { buildProgressReport } from '../services/report.js';
 import { renderDayView } from './dayView.js';
 import { renderStudyView } from './studyView.js';
 import { renderLessonView } from './lessonView.js';
-import { renderChatView } from './chatView.js';
 import { renderDiagnosticView, renderDrillView } from './diagnosticView.js';
 import { renderCardsView } from './cardsView.js';
 import { renderProgressView } from './progressView.js';
@@ -69,13 +63,11 @@ import { renderSettingsView } from './settingsView.js';
 import { esc, formatSimpleMd, speakEnglish } from './utils.js';
 import { ICONS } from './icons.js';
 
-let newChatModalOpen = false;
 let addVocabModalOpen = false;
 let refreshUnitModalOpen = false;
 let chatDrafts = {}; // key -> unsent draft text
 let wasAskOpen = false;
 let wasScheduleOpen = false;
-let wasNewChatOpen = false;
 let wasAddVocabOpen = false;
 let wasRefreshUnitOpen = false;
 let wasBusy = false;
@@ -148,7 +140,6 @@ function currentRouteSnap(modal = null) {
     view: state.view,
     studyTab: state.studyTab,
     lessonId: state.activeLessonId,
-    chatId: state.activeChatId,
     modal
   };
 }
@@ -164,7 +155,6 @@ function dismissActiveModal({ popHistory = true } = {}) {
   state.askOpen = false;
   state.scheduleModalOpen = false;
   state.scheduleEditItem = null;
-  newChatModalOpen = false;
   addVocabModalOpen = false;
   refreshUnitModalOpen = false;
   if (popCount > 0) popHistorySilently(popCount);
@@ -173,7 +163,7 @@ function dismissActiveModal({ popHistory = true } = {}) {
 
 export function initAppHistory() {
   initHistory({
-    hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || newChatModalOpen || addVocabModalOpen || refreshUnitModalOpen),
+    hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || addVocabModalOpen || refreshUnitModalOpen),
     isHome: () => state.view === 'day',
     getCurrentSnap: () => currentRouteSnap(null),
     closeModalOnly: () => {
@@ -199,7 +189,6 @@ export function initAppHistory() {
       const closingAnyModal =
         (state.askOpen && target.modal !== 'ask') ||
         (state.scheduleModalOpen && target.modal !== 'schedule' && target.modal !== 'scheduleEdit') ||
-        (newChatModalOpen && target.modal !== 'newChat') ||
         (addVocabModalOpen && target.modal !== 'addVocab') ||
         (refreshUnitModalOpen && target.modal !== 'refreshUnit');
 
@@ -207,14 +196,12 @@ export function initAppHistory() {
         state.askOpen = target.modal === 'ask';
         state.scheduleModalOpen = target.modal === 'schedule' || target.modal === 'scheduleEdit';
         if (target.modal !== 'scheduleEdit') state.scheduleEditItem = null;
-        newChatModalOpen = target.modal === 'newChat';
         addVocabModalOpen = target.modal === 'addVocab';
         refreshUnitModalOpen = target.modal === 'refreshUnit';
 
-        const targetView = target.view || 'day';
-        if (target.studyTab) state.studyTab = target.studyTab;
+        const targetView = target.view === 'freechat' ? 'study' : (target.view || 'day');
+        if (target.studyTab) state.studyTab = target.studyTab === 'vocab' ? 'vocab' : 'course';
         if (target.lessonId != null) state.activeLessonId = Number(target.lessonId);
-        if (target.chatId != null) state.activeChatId = target.chatId;
 
         if (state.view !== targetView) {
           state.navTransition = dir === 'forward' ? 'forward' : 'back';
@@ -250,21 +237,6 @@ function getAskContext() {
         { label: 'Перевести фразу', q: 'Переведи и кратко объясни последнюю фразу собеседника.' },
         { label: 'Почему здесь ошибка?', q: 'Объясни подробнее последнюю правку в моём ответе.' },
         { label: 'Как ответить лучше?', q: 'Подскажи 2 естественных варианта, как можно ответить на последнюю реплику.' },
-        { label: 'Разница слов', q: 'В чём разница в живой речи между ' }
-      ]
-    };
-  }
-  if (state.view === 'freechat') {
-    const chat = state.freeChats[state.activeChatId];
-    const lastMsgs = (chat?.messages || []).slice(-4).map((m) => `${m.role}: ${m.text}`).join(' | ');
-    return {
-      badge: chat?.title || 'Чат',
-      info: `Свободный чат "${chat?.title}". Последние сообщения: ${lastMsgs || 'нет'}`,
-      shortcuts: [
-        { label: 'Как сказать слово?', q: 'Как естественно сказать по-английски: ' },
-        { label: 'Перевести фразу', q: 'Переведи последнюю фразу собеседника на русский.' },
-        { label: 'Разобрать фразу', q: 'Разбери грамматику и выражения в последней фразе собеседника.' },
-        { label: 'Как ответить лучше?', q: 'Подскажи 2 естественных варианта ответа на последнюю реплику.' },
         { label: 'Разница слов', q: 'В чём разница в живой речи между ' }
       ]
     };
@@ -400,27 +372,6 @@ function renderAskSheet(skipAnim = false) {
   `;
 }
 
-function renderNewChatModal(skipAnim = false) {
-  if (!newChatModalOpen) return '';
-  const animCls = skipAnim ? ' no-anim' : '';
-  return `
-    <div class="sheet-backdrop${animCls}" data-action="close-new-chat">
-      <div class="glass-sheet${animCls}">
-        <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
-        <div class="title-md" style="margin-bottom:14px;">Новый диалог</div>
-        <form id="newChatForm" class="col gap-3">
-          <input class="field" name="title" placeholder="Название" required />
-          <input class="field" name="topic" placeholder="Тема" />
-          <div class="row gap-2">
-            <button type="button" class="btn-secondary" data-action="close-new-chat">Отмена</button>
-            <button type="submit" class="btn-primary" style="flex:1;">Создать</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  `;
-}
-
 function renderAddVocabModal(skipAnim = false) {
   if (!addVocabModalOpen) return '';
   const animCls = skipAnim ? ' no-anim' : '';
@@ -531,7 +482,6 @@ export function renderApp() {
 
   const skipScheduleAnim = wasScheduleOpen && state.scheduleModalOpen;
   const skipAskAnim = wasAskOpen && state.askOpen;
-  const skipNewChatAnim = wasNewChatOpen && newChatModalOpen;
   const skipAddVocabAnim = wasAddVocabOpen && addVocabModalOpen;
   const skipRefreshUnitAnim = wasRefreshUnitOpen && refreshUnitModalOpen;
 
@@ -555,7 +505,7 @@ export function renderApp() {
       : '';
 
   // Segmented control transitions
-  const segMap = { course: 0, vocab: 1, chats: 2 };
+  const segMap = { course: 0, vocab: 1 };
   const studyTabChanged = !viewChanged && state.view === 'study' && lastStudyTab !== state.studyTab;
   const prevStudySeg = studyTabChanged ? (segMap[lastStudyTab] ?? 0) : (segMap[state.studyTab] ?? 0);
 
@@ -570,11 +520,6 @@ export function renderApp() {
     const list = [...(prog.dialogueMessages || [])];
     if (state.pendingChatMsg?.key === `unit-${state.activeLessonId}`) list.push(state.pendingChatMsg);
     newMsgIds = collectNewMsgIds(`unit-${state.activeLessonId}`, list);
-  } else if (state.view === 'freechat') {
-    const chat = state.freeChats[state.activeChatId];
-    const list = [...(chat?.messages || [])];
-    if (state.pendingChatMsg?.key === `chat-${state.activeChatId}`) list.push(state.pendingChatMsg);
-    newMsgIds = collectNewMsgIds(`chat-${state.activeChatId}`, list);
   }
 
   const typingFresh = state.busy && !wasBusy;
@@ -600,7 +545,6 @@ export function renderApp() {
     case 'day': mainHtml = renderDayView(viewOpts); break;
     case 'study': mainHtml = renderStudyView(viewOpts); break;
     case 'lesson': mainHtml = renderLessonView(viewOpts); break;
-    case 'freechat': mainHtml = renderChatView(viewOpts); break;
     case 'diagnostic': mainHtml = renderDiagnosticView(viewOpts); break;
     case 'drill': mainHtml = renderDrillView(viewOpts); break;
     case 'cards': mainHtml = renderCardsView(viewOpts); break;
@@ -612,7 +556,6 @@ export function renderApp() {
   root.innerHTML = `
     ${mainHtml}
     ${renderAskSheet(skipAskAnim)}
-    ${renderNewChatModal(skipNewChatAnim)}
     ${renderAddVocabModal(skipAddVocabAnim)}
     ${renderRefreshUnitModal(skipRefreshUnitAnim)}
   `;
@@ -643,7 +586,6 @@ export function renderApp() {
 
   wasScheduleOpen = Boolean(state.view === 'day' && state.scheduleModalOpen);
   wasAskOpen = Boolean(state.askOpen);
-  wasNewChatOpen = Boolean(newChatModalOpen);
   wasAddVocabOpen = Boolean(addVocabModalOpen);
   wasRefreshUnitOpen = Boolean(refreshUnitModalOpen);
 
@@ -956,9 +898,6 @@ export function bindEvents() {
           if (res.resolvedErrorTags?.length) {
             await resolveErrorsByTags(res.resolvedErrorTags, { full: true });
           }
-          if (verdict === 'mastered') {
-            await resolveErrorsForUnit(uid);
-          }
           await updateLearnerProfile({
             grammarLevel: res.grammarLevel || state.meta.learnerProfile.grammarLevel,
             vocabLevel: res.vocabLevel || state.meta.learnerProfile.vocabLevel,
@@ -979,7 +918,6 @@ export function bindEvents() {
         const prog = getUnitProgress(uid);
         const nextSummary = prog.summary ? { ...prog.summary, verdict: 'mastered' } : null;
         await saveUnitProgress(uid, { status: 'mastered', summary: nextSummary });
-        await resolveErrorsForUnit(uid);
         showToast(`Unit ${uid} засчитан`);
         return;
       }
@@ -1186,58 +1124,6 @@ export function bindEvents() {
         return;
       }
 
-      // Free Chats
-      if (action === 'prompt-new-chat') {
-        flushPendingSheetClose();
-        newChatModalOpen = true;
-        pushRouteState(currentRouteSnap('newChat'));
-        notify();
-        return;
-      }
-
-      if (action === 'close-new-chat') {
-        if (el.classList.contains('sheet-backdrop') && e.target !== el) return;
-        closeSheetAnimated(() => {
-          newChatModalOpen = false;
-          if (history.state?.modal === 'newChat') popHistorySilently(1);
-          notify();
-        });
-        return;
-      }
-
-      if (action === 'open-chat') {
-        navigate('freechat', { chatId: el.dataset.id });
-        return;
-      }
-
-      if (action === 'summarize-chat') {
-        const chat = state.freeChats[state.activeChatId];
-        if (!chat) return;
-        state.busy = true;
-        notify();
-        try {
-          const res = await summarizeFreeChat(chat);
-          chat.lastSummary = res;
-          await saveFreeChat(chat);
-          await updateLearnerProfile({
-            grammarLevel: res.grammarLevel || state.meta.learnerProfile.grammarLevel,
-            vocabLevel: res.vocabLevel || state.meta.learnerProfile.vocabLevel,
-            overallLevel: res.overallLevel || state.meta.learnerProfile.overallLevel
-          });
-          for (const err of res.topErrors || []) {
-            await recordError(err);
-          }
-          if (res.resolvedErrorTags?.length) {
-            await resolveErrorsByTags(res.resolvedErrorTags, { full: true });
-          }
-          showToast('Профиль обновлён');
-        } finally {
-          state.busy = false;
-          notify();
-        }
-        return;
-      }
-
       // Diagnostic & Error Drill (auto-resumes saved progress from IndexedDB!)
       if (action === 'start-diagnostic') {
         const existing = state.diagnosticSession;
@@ -1430,7 +1316,7 @@ export function bindEvents() {
     const el = e.target;
     if (el.tagName === 'TEXTAREA') {
       autoSizeTextarea(el);
-      if (el.id === 'unitChatInput' || el.id === 'freeChatInput') {
+      if (el.id === 'unitChatInput') {
         const chatScroll = document.getElementById('chatScroll');
         if (chatScroll && (chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight) < 80) {
           chatScroll.scrollTop = chatScroll.scrollHeight;
@@ -1484,14 +1370,14 @@ export function bindEvents() {
   // When focusing chat input on mobile, keep page pinned cleanly without multi-step scroll jumps
   root.addEventListener('focusin', (e) => {
     const id = e.target?.id;
-    if (id === 'unitChatInput' || id === 'freeChatInput') {
+    if (id === 'unitChatInput') {
       if (window.scrollY !== 0) window.scrollTo(0, 0);
     }
   });
 
   // Escape closes any open modal/sheet smoothly
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || newChatModalOpen || addVocabModalOpen || refreshUnitModalOpen)) {
+    if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || addVocabModalOpen || refreshUnitModalOpen)) {
       closeSheetAnimated(() => dismissActiveModal({ popHistory: true }));
     }
   });
@@ -1526,13 +1412,6 @@ export function bindEvents() {
           room: fd.get('room')
         });
         showToast('Сохранено');
-        return;
-      }
-
-      if (formId === 'newChatForm') {
-        const fd = new FormData(form);
-        newChatModalOpen = false;
-        await createFreeChat(String(fd.get('title') || ''), String(fd.get('topic') || ''));
         return;
       }
 
@@ -1664,71 +1543,6 @@ export function bindEvents() {
             goalCount: nextGoal,
             status: prog.status === 'new' ? 'in_progress' : prog.status
           });
-          if (res.correction) await recordError(res.correction);
-          if (res.resolvedErrorTags?.length) {
-            const cleared = await resolveErrorsByTags(res.resolvedErrorTags);
-            if (cleared > 0) showToast(`Пробел закрыт (${cleared})`);
-          }
-          if (res.learnerSignal) {
-            await updateLearnerProfile({
-              grammarLevel: res.learnerSignal.grammarLevel || state.meta.learnerProfile.grammarLevel,
-              vocabLevel: res.learnerSignal.vocabLevel || state.meta.learnerProfile.vocabLevel
-            });
-          }
-          await markEnglishToday();
-        } catch (err) {
-          state.pendingChatMsg = null;
-          if (!chatDrafts[feedKey]) chatDrafts[feedKey] = text;
-          throw err;
-        } finally {
-          if (state.busy) {
-            state.busy = false;
-            notify();
-          }
-        }
-        return;
-      }
-
-      if (formId === 'freeChatForm') {
-        const input = form.querySelector('textarea');
-        const text = (input?.value || '').trim();
-        if (!text || state.busy) return;
-
-        const chat = state.freeChats[state.activeChatId];
-        if (!chat) return;
-        const feedKey = `chat-${chat.id}`;
-
-        // Clear input immediately on send & show optimistic user bubble right away
-        if (input) {
-          input.value = '';
-          autoSizeTextarea(input);
-        }
-        chatDrafts[feedKey] = '';
-        state.pendingChatMsg = { key: feedKey, id: `fpend-${Date.now()}`, role: 'user', text };
-        state.busy = true;
-        notify();
-        try {
-          const res = await runFreeChatTurn(chat, text);
-          const userMsg = {
-            id: `fu-${Date.now()}`,
-            role: 'user',
-            text,
-            correction: res.correction || null,
-            ts: Date.now()
-          };
-          const aiMsg = {
-            id: `fa-${Date.now() + 1}`,
-            role: 'ai',
-            text: res.reply,
-            ts: Date.now() + 1
-          };
-          if (!seenMsgIds[feedKey]) seenMsgIds[feedKey] = new Set();
-          seenMsgIds[feedKey].add(userMsg.id);
-          state.pendingChatMsg = null;
-          state.busy = false;
-
-          chat.messages = [...(chat.messages || []), userMsg, aiMsg];
-          await saveFreeChat(chat);
           if (res.correction) await recordError(res.correction);
           if (res.resolvedErrorTags?.length) {
             const cleared = await resolveErrorsByTags(res.resolvedErrorTags);

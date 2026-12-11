@@ -15,19 +15,14 @@ function profileContext() {
     .slice(0, 12);
 
   const errs = (p.recurringErrors || [])
-    .slice(0, 6)
+    .slice(0, 10)
     .map((e) => `- [${e.tag}] (×${e.count})${e.lastExample ? `: "${e.lastExample}" -> "${e.better}"` : ''}`)
     .join('\n');
 
-  // Recent summaries across lessons & free chats so every AI screen shares one continuous memory
-  const recentSummaries = [
-    ...allProg
-      .filter((u) => u.summary?.summaryRu)
-      .map((u) => ({ ts: u.updatedAt || 0, text: `Unit ${u.unitId}: ${u.summary.summaryRu}` })),
-    ...Object.values(state.freeChats || {})
-      .filter((c) => c.lastSummary?.summaryRu)
-      .map((c) => ({ ts: c.updatedAt || 0, text: `Чат "${c.title}": ${c.lastSummary.summaryRu}` }))
-  ]
+  // Recent summaries across lessons so every AI screen shares one continuous memory
+  const recentSummaries = allProg
+    .filter((u) => u.summary?.summaryRu)
+    .map((u) => ({ ts: u.updatedAt || 0, text: `Unit ${u.unitId}: ${u.summary.summaryRu}` }))
     .sort((a, b) => b.ts - a.ts)
     .slice(0, 3)
     .map((x) => `- ${x.text}`)
@@ -94,7 +89,7 @@ ${profileContext()}
     "better": "как правильно",
     "explanationRu": "почему (1 предложение)",
     "errorTag": "краткое название системной ошибки СТРОГО НА РУССКОМ",
-    "relatedUnit": ${unitMeta.id}
+    "relatedUnit": номер юнита Красного Мёрфи (1–115) по сути этой ошибки, либо null если ошибка чисто лексическая
   }
 }`;
 
@@ -131,7 +126,7 @@ ${profileContext()}
 - Игнорируй мелкие опечатки (typo) и пунктуацию.
 - Поле correction заполняй ТОЛЬКО при значимой грамматической ошибке или явной кальке с русского. Если фраза звучит нормально и понятно — correction: null.
 - goalHit = true, если в этом сообщении ученик корректно применил грамматику Unit ${unitMeta.id} (даже если в другой части сообщения есть мелкая неточность по другой теме).
-- ОБНОВЛЕНИЕ ОШИБОК: если ученик в этом сообщении ПРАВИЛЬНО использовал конструкцию, которая числится в его списке частых ошибок в профиле — добавь точный тег этой ошибки в массив "resolvedErrorTags", чтобы списать её из списка!
+- ОБНОВЛЕНИЕ ОШИБОК (СТРОГО И ЧЕСТНО): добавляй тег в "resolvedErrorTags" ТОЛЬКО если ученик в этом сообщении на деле сам правильно применил именно ту конкретную конструкцию или слово из своего списка ошибок. НЕ списывай ошибки, которые вообще не встречались в этой фразе!
 
 Верни строго JSON:
 {
@@ -142,7 +137,7 @@ ${profileContext()}
     "better": "как сказать естественно",
     "explanationRu": "чёткое объяснение по-русски (1–2 предложения)",
     "errorTag": "короткий тег ошибки на русском",
-    "relatedUnit": номер юнита Красного Мёрфи (1–115) или ${unitMeta.id}
+    "relatedUnit": номер юнита Красного Мёрфи (1–115) по сути ошибки или null если ошибка чисто лексическая
   },
   "resolvedErrorTags": ["точный тег закрытой ошибки из профиля, если ученик исправился, иначе пустой массив []"],
   "learnerSignal": {
@@ -180,7 +175,7 @@ ${profileContext()}
 - Ставь "verdict": "review" ТОЛЬКО если ученик систематически не понимает и многократно ломает именно ключевую конструкцию Unit ${unitMeta.id}.
 
 Без воды и наигранных похвал.
-Если по ходу диалога ученик уверенно исправил какие-то старые ошибки из своего профиля, укажи их точные теги в "resolvedErrorTags".
+ЧЕСТНОЕ СПИСАНИЕ ОШИБОК: в "resolvedErrorTags" включай СТРОГО те точные теги из списка ошибок ученика, по которым он в ЭТОМ диалоге реально и уверенно показал правильное употребление без сбоев. НЕ списывай остальные ошибки (лексику, предлоги или темы, которые не проверялись в диалоге)!
 Верни строго JSON:
 {
   "verdict": "mastered" или "review",
@@ -201,90 +196,6 @@ ${profileContext()}
     jsonMode: true,
     temperature: 0.3,
     tier: 'deep'
-  });
-  return res.json;
-}
-
-// Свободный диалог (ветка мессенджера)
-export async function runFreeChatTurn(chat, userMessage) {
-  const systemInstruction = `Ты реальный, живой англоязычный собеседник (ровесник). Общайся как обычный человек в мессенджере: коротко (1–3 предложения), естественно, без шаблонных "—" в каждом сообщении, без кринжа и тона учителя.
-${profileContext()}
-
-Тема ветки: ${chat.title} (${chat.topic}).
-Адаптируй сложность английского чуть выше уровня ученика, органично используй 1–2 полезных живых выражения и меняй темы, не скатываясь постоянно в универ и спортзал.
-
-СБАЛАНСИРОВАННАЯ ПРАВКА:
-- Мелкие опечатки игнорируй.
-- Заполняй correction только при значимой ошибке в грамматике, артиклях, предлогах или неестественной кальке.
-- Если ученик уверенно и правильно использовал конструкцию из своего списка частых ошибок — верни её точный тег в "resolvedErrorTags", чтобы списать ошибку.
-
-Верни строго JSON:
-{
-  "reply": "Естественный ответ на английском (1–3 предложения)",
-  "correction": null или {
-    "original": "фрагмент с ошибкой",
-    "better": "как сказать естественно",
-    "explanationRu": "коротко по-русски (1–2 предложения)",
-    "errorTag": "краткий тег системной ошибки на русском",
-    "relatedUnit": номер юнита Красного Мёрфи (1–115) или null
-  },
-  "resolvedErrorTags": ["точный тег закрытой ошибки из профиля или []"],
-  "learnerSignal": {
-    "grammarLevel": "${CEFR_RULE}",
-    "vocabLevel": "${CEFR_RULE}"
-  }
-}`;
-
-  const contents = [
-    ...chat.messages.slice(-16).map((m) => ({
-      role: m.role === 'user' ? 'user' : 'model',
-      parts: [{ text: m.text }]
-    })),
-    { role: 'user', parts: [{ text: userMessage }] }
-  ];
-
-  const res = await callGemini({
-    systemInstruction,
-    contents,
-    jsonMode: true,
-    temperature: 0.75,
-    tier: 'fast'
-  });
-  return res.json;
-}
-
-// Разбор ветки свободного чата
-export async function summarizeFreeChat(chat) {
-  const systemInstruction = `Ты преподаватель английского. Сделай короткий честный разбор переписки ученика на русском.
-${profileContext()}
-Верни строго JSON:
-{
-  "summaryRu": "2–3 предложения по сути: сильные стороны и главные пробелы",
-  "grammarLevel": "${CEFR_RULE}",
-  "vocabLevel": "${CEFR_RULE}",
-  "overallLevel": "${CEFR_RULE}",
-  "topErrors": [
-    {
-      "original": "фрагмент ученика",
-      "better": "исправленный вариант",
-      "explanationRu": "коротко почему",
-      "errorTag": "краткий тег ошибки СТРОГО НА РУССКОМ",
-      "relatedUnit": 15
-    }
-  ],
-  "resolvedErrorTags": ["точные теги старых ошибок из профиля, которые ученик больше не делает"]
-}`;
-
-  const transcript = chat.messages
-    .slice(-24)
-    .map((m) => `${m.role === 'user' ? 'Ученик' : 'Собеседник'}: ${m.text}`)
-    .join('\n');
-
-  const res = await callGemini({
-    systemInstruction,
-    contents: [{ role: 'user', parts: [{ text: transcript }] }],
-    jsonMode: true,
-    temperature: 0.3
   });
   return res.json;
 }

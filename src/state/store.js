@@ -72,16 +72,15 @@ const toastListeners = new Set();
 export const state = {
   ready: false,
   // Navigation
-  view: 'day', // 'day' | 'study' | 'lesson' | 'freechat' | 'diagnostic' | 'drill' | 'progress' | 'settings'
+  view: 'day', // 'day' | 'study' | 'lesson' | 'diagnostic' | 'drill' | 'cards' | 'progress' | 'settings'
   returnViews: {
     settings: 'day',
     lesson: 'study',
     diagnostic: 'study'
   },
-  studyTab: 'course', // 'course' | 'chats'
+  studyTab: 'course', // 'course' | 'vocab'
   courseSearch: '',
   activeLessonId: 15,
-  activeChatId: null,
   // UI transient
   calExpanded: true,
   calMonthOffset: 0,
@@ -109,7 +108,6 @@ export const state = {
   // Persisted data
   meta: structuredClone(DEFAULT_META),
   unitProgress: {},
-  freeChats: {},
   schedule: [],
   activity: {},
   vocab: [],
@@ -196,7 +194,6 @@ export async function initStore() {
   }
 
   state.unitProgress = await idbGetAllEntries('unitProgress');
-  state.freeChats = await idbGetAllEntries('freeChats');
 
   const schedMap = await idbGetAllEntries('schedule');
   const schedList = Object.values(schedMap);
@@ -221,27 +218,6 @@ export async function initStore() {
   }
   const savedVocab = await idbGet('meta', 'vocab');
   state.vocab = Array.isArray(savedVocab) ? savedVocab : [];
-
-  // Ensure at least one starter free chat thread exists so the messenger tab feels alive
-  if (Object.keys(state.freeChats).length === 0) {
-    const starterChat = {
-      id: 'chat-main',
-      title: 'Основной собеседник',
-      topic: 'Повседневный английский',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      messages: [
-        {
-          id: 'm-init',
-          role: 'ai',
-          text: "Hey! Good to see you here. Whenever you're on your way to uni or have five minutes, just drop a message — we can talk about your day, classes, or anything on your mind.",
-          ts: Date.now()
-        }
-      ]
-    };
-    state.freeChats[starterChat.id] = starterChat;
-    await idbSet('freeChats', starterChat.id, starterChat);
-  }
 
   state.activeLessonId = state.meta.activeUnitId || 15;
   state.ready = true;
@@ -346,18 +322,6 @@ export async function resolveErrorsByTags(tags = [], { full = false } = {}) {
   }
 
   if (changed) {
-    await updateLearnerProfile({ recurringErrors: next });
-  }
-  return removed;
-}
-
-export async function resolveErrorsForUnit(unitId) {
-  const uid = Number(unitId);
-  if (!uid) return 0;
-  const cur = state.meta.learnerProfile.recurringErrors || [];
-  const next = cur.filter((e) => Number(e.relatedUnit) !== uid);
-  const removed = cur.length - next.length;
-  if (removed > 0) {
     await updateLearnerProfile({ recurringErrors: next });
   }
   return removed;
@@ -572,41 +536,6 @@ export async function saveUnitProgress(unitId, patch) {
   return next;
 }
 
-// Free Chat helpers
-export async function createFreeChat(title, topic) {
-  const id = `chat-${Date.now()}`;
-  const chat = {
-    id,
-    title: title.trim() || 'Новый диалог',
-    topic: topic.trim() || 'Свободная тема',
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-    messages: []
-  };
-  state.freeChats[id] = chat;
-  await idbSet('freeChats', id, chat);
-  navigate('freechat', { chatId: id, replaceHistory: true });
-  return chat;
-}
-
-export async function saveFreeChat(chat) {
-  chat.updatedAt = Date.now();
-  state.freeChats[chat.id] = chat;
-  await idbSet('freeChats', chat.id, chat);
-  notify();
-}
-
-export async function deleteFreeChat(id) {
-  delete state.freeChats[id];
-  await idbDelete('freeChats', id);
-  if (state.activeChatId === id) {
-    state.activeChatId = null;
-    navigate('study', { studyTab: 'chats' });
-    return;
-  }
-  notify();
-}
-
 const TAB_ORDER = { day: 0, study: 1, progress: 2 };
 const MAIN_TABS = new Set(['day', 'study', 'progress']);
 
@@ -642,7 +571,6 @@ export function navigate(view, opts = {}) {
     state.activeLessonId = Number(opts.unitId);
     saveMeta({ activeUnitId: Number(opts.unitId) });
   }
-  if (opts.chatId) state.activeChatId = opts.chatId;
   state.askOpen = false;
   state.scheduleModalOpen = false;
   state.scheduleEditItem = null;
@@ -652,7 +580,6 @@ export function navigate(view, opts = {}) {
       view: state.view,
       studyTab: state.studyTab,
       lessonId: state.activeLessonId,
-      chatId: state.activeChatId,
       modal: null
     };
 
@@ -677,7 +604,7 @@ export function navigate(view, opts = {}) {
         }
       }
     } else {
-      // Sub-screen ('lesson', 'freechat', 'diagnostic', 'drill', 'settings')
+      // Sub-screen ('lesson', 'diagnostic', 'drill', 'cards', 'settings')
       const shouldReplace = Boolean(
         opts.replaceHistory ||
         history.state?.modal ||

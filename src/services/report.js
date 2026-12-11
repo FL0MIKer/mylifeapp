@@ -34,10 +34,6 @@ export function buildProgressReport() {
   const activityDates = Object.entries(state.activity || {});
   const engDaysCount = activityDates.filter(([, v]) => v?.english).length;
   const gymDaysCount = activityDates.filter(([, v]) => v?.gym).length;
-  const freeChatMsgs = Object.values(state.freeChats || {}).reduce(
-    (sum, c) => sum + (c.messages || []).filter((m) => m.role === 'user').length,
-    0
-  );
 
   const vocabTotal = (state.vocab || []).length;
   const vocabMastered = (state.vocab || []).filter((v) => (v.box || 0) >= 3).length;
@@ -46,7 +42,7 @@ export function buildProgressReport() {
     '# Отчёт о прогрессе (Красный Мёрфи)',
     `Дата: ${new Date().toISOString().slice(0, 10)}`,
     `Уровень: общий ${p.overallLevel} | грамматика ${p.grammarLevel} | словарь ${p.vocabLevel}`,
-    `Активность: дней английского ${engDaysCount} | сообщений в свободных чатах ${freeChatMsgs} | зал ${gymDaysCount}`,
+    `Активность: дней английского ${engDaysCount} | зал ${gymDaysCount}`,
     `Словарь: ${vocabTotal} фраз (усвоено ${vocabMastered})`,
     `Текущий юнит: Unit ${state.meta.activeUnitId}`,
     `Усвоено (${mastered.length}/115): ${mastered.length ? mastered.join(', ') : 'пока нет'}`,
