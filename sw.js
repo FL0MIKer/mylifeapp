@@ -1,4 +1,4 @@
-const CACHE_NAME = 'prism-v26';
+const CACHE_NAME = 'prism-v27';
 
 const APP_SHELL = [
   './',
@@ -8,9 +8,9 @@ const APP_SHELL = [
   './icons/icon-512.png',
   './icons/icon-192.svg',
   './icons/icon-512.svg',
-  './styles/tokens.css?v=26',
-  './styles/glass.css?v=26',
-  './styles/app.css?v=26',
+  './styles/tokens.css?v=27',
+  './styles/glass.css?v=27',
+  './styles/app.css?v=27',
   './src/main.js',
   './src/state/db.js',
   './src/state/history.js',
@@ -65,16 +65,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first bypassing stale 10-min GitHub Pages HTTP cache, with full offline fallback in metro
+  // Instant Cache-First for local app shell (<50ms startup even on slow 4G/VPN or offline).
+  // Updates happen silently in the background via versioned CACHE_NAME + updateViaCache: 'none'.
   event.respondWith(
-    fetch(event.request, { cache: 'no-cache' })
-      .then((response) => {
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      if (event.request.mode === 'navigate') {
+        return caches.match('./index.html').then((navCached) => navCached || fetch(event.request));
+      }
+      return fetch(event.request).then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         }
         return response;
-      })
-      .catch(() => caches.match(event.request))
+      });
+    })
   );
 });

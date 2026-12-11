@@ -759,14 +759,14 @@ button.ice-pill:active {
     radial-gradient(60% 40% at 50% 42%, rgba(138, 178, 252, 0.18) 0%, rgba(10, 11, 14, 0) 68%),
     var(--bg);
   opacity: 1;
-  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), filter 0.36s ease;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
   will-change: opacity, transform;
 }
 
 .prism-splash.splash-hide {
   opacity: 0;
-  transform: scale(1.06);
-  filter: blur(8px);
+  transform: scale(1.05);
+  filter: blur(6px);
   pointer-events: none;
 }
 
@@ -777,7 +777,7 @@ button.ice-pill:active {
   border-radius: 50%;
   background: radial-gradient(circle, rgba(146, 184, 252, 0.34) 0%, rgba(146, 184, 252, 0.08) 48%, rgba(10, 11, 14, 0) 74%);
   pointer-events: none;
-  animation: splashAuraPulse 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: splashAuraPulse 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .splash-badge {
@@ -791,7 +791,7 @@ button.ice-pill:active {
     inset 0 1px 0 rgba(255, 255, 255, 0.5),
     0 20px 46px rgba(0, 0, 0, 0.65),
     0 0 36px rgba(136, 176, 252, 0.24);
-  animation: splashBadgeIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: splashBadgeIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .splash-svg {
@@ -802,21 +802,21 @@ button.ice-pill:active {
 
 .splash-m {
   opacity: 0;
-  animation: splashMIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+  animation: splashMIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.05s forwards;
 }
 
 .splash-p,
 .splash-p-aura {
   stroke-dasharray: 165;
   stroke-dashoffset: 165;
-  animation: splashPDraw 0.56s cubic-bezier(0.32, 0.85, 0.32, 1) 0.14s forwards;
+  animation: splashPDraw 0.44s cubic-bezier(0.32, 0.85, 0.32, 1) 0.08s forwards;
 }
 
 .splash-facet {
   transform-box: fill-box;
   transform-origin: center;
   opacity: 0;
-  animation: splashFacetPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.44s forwards;
+  animation: splashFacetPop 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.3s forwards;
 }
 
 .splash-sheen {
@@ -829,7 +829,7 @@ button.ice-pill:active {
     rgba(255, 255, 255, 0) 62%
   );
   transform: translate3d(-120%, 0, 0);
-  animation: splashSheenSweep 0.65s cubic-bezier(0.25, 0.85, 0.35, 1) 0.24s forwards;
+  animation: splashSheenSweep 0.48s cubic-bezier(0.25, 0.85, 0.35, 1) 0.16s forwards;
   pointer-events: none;
 }
 
@@ -839,7 +839,7 @@ button.ice-pill:active {
   color: rgba(240, 245, 255, 0.92);
   letter-spacing: 0.14em;
   opacity: 0;
-  animation: splashWordIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.24s forwards;
+  animation: splashWordIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.16s forwards;
 }
 
 @keyframes splashAuraPulse {

@@ -138,10 +138,10 @@ function hideLaunchSplash(startMs) {
   const splash = document.getElementById('prism-splash');
   if (!splash) return;
   const elapsed = performance.now() - startMs;
-  const wait = Math.max(0, 820 - elapsed);
+  const wait = Math.max(0, 580 - elapsed);
   setTimeout(() => {
     splash.classList.add('splash-hide');
-    setTimeout(() => splash.remove(), 400);
+    setTimeout(() => splash.remove(), 300);
   }, wait);
 }
 
@@ -157,10 +157,12 @@ async function bootstrap() {
   await initStore();
   hideLaunchSplash(startMs);
 
-  // Register Service Worker for offline PWA shell
+  // Register Service Worker with updateViaCache:'none' so background SW checks bypass GitHub Pages 10-min cache
+  // while the app itself opens instantaneously from local Cache-First storage.
   if ('serviceWorker' in navigator) {
     try {
-      await navigator.serviceWorker.register('./sw.js');
+      const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+      reg.update().catch(() => {});
     } catch {
       // Safe fallback when opened via file:// or non-SW context
     }
