@@ -497,3 +497,26 @@ textarea.field::placeholder {
 
 .strike { text-decoration: line-through; }
 .divider { height: 1px; background: rgba(255, 255, 255, 0.07); margin: 4px 0; }
+
+/* Flashcard & Vocabulary rows */
+.flashcard {
+  min-height: 290px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.flashcard:active {
+  transform: scale(0.99);
+}
+
+.vocab-row {
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

@@ -1,6 +1,7 @@
 import { idbGet, idbSet, idbDelete, idbGetAllEntries } from './db.js';
 import { DEFAULT_SCHEDULE, SCHEDULE_GROUP } from '../data/defaultSchedule.js';
 import { CURATED_UNITS } from '../data/curatedUnits.js';
+import { UNIT_VOCAB } from '../data/unitVocab.js';
 import {
   pushRouteState,
   popHistorySilently,
@@ -101,15 +102,17 @@ export const state = {
   expandedFixes: {},
   navTransition: 'none', // 'none' | 'forward' | 'back' | 'tab-left' | 'tab-right'
   stepTransition: 'none', // 'none' | 'next' | 'prev'
-  // Diagnostic & Drill sessions
+  // Diagnostic, Drill & Flashcards sessions
   diagnosticSession: null,
   drillSession: null,
+  cardSession: null,
   // Persisted data
   meta: structuredClone(DEFAULT_META),
   unitProgress: {},
   freeChats: {},
   schedule: [],
   activity: {},
+  vocab: [],
   // Live AI runtime indicator
   runtimeAI: {
     activeKeyIdx: null,
@@ -216,6 +219,8 @@ export async function initStore() {
   if (savedDrill && typeof savedDrill === 'object') {
     state.drillSession = savedDrill;
   }
+  const savedVocab = await idbGet('meta', 'vocab');
+  state.vocab = Array.isArray(savedVocab) ? savedVocab : [];
 
   // Ensure at least one starter free chat thread exists so the messenger tab feels alive
   if (Object.keys(state.freeChats).length === 0) {
@@ -309,8 +314,53 @@ export async function recordError(errObj) {
       lastSeen: Date.now()
     });
   }
-  list.sort((a, b) => (b.count || 1) - (a.count || 1));
-  await updateLearnerProfile({ recurringErrors: list.slice(0, 30) });
+  list.sort((a, b) => (b.count || 1) - (a.count || 1) || (b.lastSeen || 0) - (a.lastSeen || 0));
+  await updateLearnerProfile({ recurringErrors: list.slice(0, 24) });
+}
+
+export async function resolveErrorsByTags(tags = [], { full = false } = {}) {
+  const cleanTags = (Array.isArray(tags) ? tags : [tags])
+    .map((t) => String(t || '').trim().toLowerCase())
+    .filter(Boolean);
+  if (!cleanTags.length) return 0;
+
+  const cur = state.meta.learnerProfile.recurringErrors || [];
+  let removed = 0;
+  let changed = false;
+  const next = [];
+
+  for (const item of cur) {
+    const itemTag = String(item.tag || '').trim().toLowerCase();
+    const matched = cleanTags.some((t) => itemTag === t || itemTag.includes(t) || t.includes(itemTag));
+    if (!matched) {
+      next.push(item);
+      continue;
+    }
+    changed = true;
+    const curCount = item.count || 1;
+    if (full || curCount <= 1) {
+      removed++;
+    } else {
+      next.push({ ...item, count: curCount - 1, lastSeen: Date.now() });
+    }
+  }
+
+  if (changed) {
+    await updateLearnerProfile({ recurringErrors: next });
+  }
+  return removed;
+}
+
+export async function resolveErrorsForUnit(unitId) {
+  const uid = Number(unitId);
+  if (!uid) return 0;
+  const cur = state.meta.learnerProfile.recurringErrors || [];
+  const next = cur.filter((e) => Number(e.relatedUnit) !== uid);
+  const removed = cur.length - next.length;
+  if (removed > 0) {
+    await updateLearnerProfile({ recurringErrors: next });
+  }
+  return removed;
 }
 
 export async function markEnglishToday() {
@@ -415,9 +465,101 @@ export function getUnitProgress(unitId) {
 }
 
 export function getUnitContent(unitId) {
-  if (CURATED_UNITS[unitId]) return CURATED_UNITS[unitId];
   const prog = getUnitProgress(unitId);
-  return prog.generatedContent || null;
+  if (prog.generatedContent) return prog.generatedContent;
+  if (CURATED_UNITS[unitId]) return CURATED_UNITS[unitId];
+  return null;
+}
+
+export function getUnitVocab(unitId) {
+  const content = getUnitContent(unitId);
+  if (Array.isArray(content?.vocab) && content.vocab.length > 0) {
+    return content.vocab;
+  }
+  return UNIT_VOCAB[unitId] || [];
+}
+
+// Vocabulary & Spaced Repetition Flashcards
+const VOCAB_INTERVALS_DAYS = [0, 1, 3, 7, 14, 30];
+
+export function hasVocabEn(en) {
+  const norm = String(en || '').trim().toLowerCase();
+  if (!norm) return false;
+  return (state.vocab || []).some((v) => String(v.en || '').trim().toLowerCase() === norm);
+}
+
+export function getDueVocab(now = Date.now()) {
+  return (state.vocab || []).filter((v) => (v.nextReviewAt || 0) <= now);
+}
+
+export async function addVocabItem({ en, ru, example = '', unitId = null }) {
+  const cleanEn = String(en || '').trim();
+  const cleanRu = String(ru || '').trim();
+  if (!cleanEn) return { added: false };
+  if (hasVocabEn(cleanEn)) return { added: false, duplicate: true };
+  const item = {
+    id: `v-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    en: cleanEn,
+    ru: cleanRu || cleanEn,
+    example: String(example || '').trim(),
+    unitId: unitId ? Number(unitId) : null,
+    box: 0,
+    nextReviewAt: 0,
+    createdAt: Date.now()
+  };
+  state.vocab = [item, ...(state.vocab || [])];
+  await idbSet('meta', 'vocab', state.vocab);
+  notify();
+  return { added: true, item };
+}
+
+export async function addVocabBatch(items) {
+  let addedCount = 0;
+  const existing = new Set((state.vocab || []).map((v) => String(v.en || '').trim().toLowerCase()));
+  const fresh = [];
+  for (const raw of items || []) {
+    const cleanEn = String(raw?.en || '').trim();
+    const cleanRu = String(raw?.ru || '').trim();
+    const norm = cleanEn.toLowerCase();
+    if (!cleanEn || existing.has(norm)) continue;
+    existing.add(norm);
+    fresh.push({
+      id: `v-${Date.now()}-${addedCount}-${Math.random().toString(36).slice(2, 5)}`,
+      en: cleanEn,
+      ru: cleanRu || cleanEn,
+      example: String(raw?.example || '').trim(),
+      unitId: raw?.unitId ? Number(raw.unitId) : null,
+      box: 0,
+      nextReviewAt: 0,
+      createdAt: Date.now()
+    });
+    addedCount++;
+  }
+  if (addedCount > 0) {
+    state.vocab = [...fresh, ...(state.vocab || [])];
+    await idbSet('meta', 'vocab', state.vocab);
+    notify();
+  }
+  return addedCount;
+}
+
+export async function removeVocabItem(id) {
+  state.vocab = (state.vocab || []).filter((v) => v.id !== id);
+  await idbSet('meta', 'vocab', state.vocab);
+  notify();
+}
+
+export async function reviewVocabItem(id, remembered) {
+  const idx = (state.vocab || []).findIndex((v) => v.id === id);
+  if (idx < 0) return;
+  const cur = state.vocab[idx];
+  const nextBox = remembered ? Math.min(VOCAB_INTERVALS_DAYS.length - 1, (cur.box || 0) + 1) : 0;
+  const days = VOCAB_INTERVALS_DAYS[nextBox];
+  const nextReviewAt = remembered ? Date.now() + days * 86400000 : Date.now();
+  const next = [...state.vocab];
+  next[idx] = { ...cur, box: nextBox, nextReviewAt, lastReviewedAt: Date.now() };
+  state.vocab = next;
+  await idbSet('meta', 'vocab', state.vocab);
 }
 
 export async function saveUnitProgress(unitId, patch) {

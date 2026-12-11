@@ -87,7 +87,10 @@ export function renderProgressView(opts = {}) {
                     ${e.better ? `<span class="muted truncate" style="font-size:11px;">${esc(e.better)}</span>` : ''}
                   </div>
                 </div>
-                <span class="muted tabular" style="font-size:11px; flex-shrink:0;">×${e.count || 1}</span>
+                <div class="row gap-2" style="flex-shrink:0;">
+                  <span class="muted tabular" style="font-size:11px;">×${e.count || 1}</span>
+                  <button class="btn-icon" style="width:26px;height:26px;" data-action="dismiss-error" data-tag="${esc(e.tag)}" aria-label="Снять пробел" title="Уже разобрался">${ICONS.check}</button>
+                </div>
               </div>
             `).join('')}
           </div>

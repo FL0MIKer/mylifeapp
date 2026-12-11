@@ -1,3 +1,5 @@
+import { ICONS } from './icons.js';
+
 export function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -55,20 +57,53 @@ export function formatRelativeDate(ts) {
   return `${diffDays} дн. назад`;
 }
 
-export function renderFixChip(msgId, correction, expanded) {
+export function speakEnglish(text) {
+  const clean = String(text || '').trim();
+  if (!clean || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = 'en-US';
+    u.rate = 0.94;
+    const voices = window.speechSynthesis.getVoices?.() || [];
+    const pick = voices.find((v) => /^en[-_]US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
+    if (pick) u.voice = pick;
+    window.speechSynthesis.speak(u);
+  } catch {
+    // ignore speech synthesis restrictions
+  }
+}
+
+export function renderFixChip(msgId, correction, expanded, savedInVocab = false) {
   if (!correction) return '';
   const label = correction.errorTag || 'Поправить 1 момент';
+  const better = (correction.better || '').trim();
   return `
     <button class="fix-toggle" data-action="toggle-fix" data-id="${esc(msgId)}">
       <span class="dot dot-warn"></span>
       <span>${esc(label)}</span>
-      <span class="cal-chevron${expanded ? '' : ' collapsed'}">▴</span>
+      <span class="cal-chevron${expanded ? '' : ' collapsed'}" style="display:inline-flex;">${ICONS.chevUp}</span>
     </button>
     ${expanded ? `
       <div class="glass fix-card fix-card-anim">
         ${correction.original ? `<div class="muted strike" style="font-size:12px;">${esc(correction.original)}</div>` : ''}
-        <div style="font-weight:500; color:#fff; margin-top:2px;">${esc(correction.better || '')}</div>
+        <div class="row-between" style="margin-top:2px; gap:8px;">
+          <div style="font-weight:500; color:#fff;">${esc(better)}</div>
+          ${better ? `<button class="btn-icon" style="width:26px;height:26px;flex-shrink:0;" data-action="speak-text" data-text="${esc(better)}" aria-label="Озвучить">${ICONS.volume}</button>` : ''}
+        </div>
         ${correction.explanationRu ? `<div class="muted" style="margin-top:4px; font-size:12px;">${esc(correction.explanationRu)}</div>` : ''}
+        ${better ? `
+          <div style="margin-top:8px;">
+            <button class="${savedInVocab ? 'ice-pill' : 'glass-pill'} badge" style="padding:4px 10px; font-size:11px;"
+              data-action="save-vocab"
+              data-en="${esc(better)}"
+              data-ru="${esc(correction.errorTag || 'Исправленная фраза')}"
+              data-example="${esc(better)}"
+              data-unit="${esc(correction.relatedUnit || '')}">
+              ${savedInVocab ? `${ICONS.check}<span>В словаре</span>` : `${ICONS.plus}<span>В словарь</span>`}
+            </button>
+          </div>
+        ` : ''}
       </div>
     ` : ''}
   `;

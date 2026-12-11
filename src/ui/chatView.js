@@ -1,4 +1,4 @@
-import { state } from '../state/store.js';
+import { state, hasVocabEn } from '../state/store.js';
 import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
 import { ICONS } from './icons.js';
 
@@ -58,7 +58,7 @@ export function renderChatView(opts = {}) {
             return `
               <div class="msg-wrap user${isNew ? ' msg-new-user' : ''}">
                 <div class="bubble bubble-user">${esc(m.text)}</div>
-                ${renderFixChip(m.id, m.correction, expanded)}
+                ${renderFixChip(m.id, m.correction, expanded, hasVocabEn(m.correction?.better))}
               </div>
             `;
           }).join('')}

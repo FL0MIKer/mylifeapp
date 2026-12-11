@@ -39,11 +39,15 @@ export function buildProgressReport() {
     0
   );
 
+  const vocabTotal = (state.vocab || []).length;
+  const vocabMastered = (state.vocab || []).filter((v) => (v.box || 0) >= 3).length;
+
   const lines = [
     '# Отчёт о прогрессе (Красный Мёрфи)',
     `Дата: ${new Date().toISOString().slice(0, 10)}`,
     `Уровень: общий ${p.overallLevel} | грамматика ${p.grammarLevel} | словарь ${p.vocabLevel}`,
     `Активность: дней английского ${engDaysCount} | сообщений в свободных чатах ${freeChatMsgs} | зал ${gymDaysCount}`,
+    `Словарь: ${vocabTotal} фраз (усвоено ${vocabMastered})`,
     `Текущий юнит: Unit ${state.meta.activeUnitId}`,
     `Усвоено (${mastered.length}/115): ${mastered.length ? mastered.join(', ') : 'пока нет'}`,
     `На повтор: ${review.length ? review.join('; ') : 'нет'}`,

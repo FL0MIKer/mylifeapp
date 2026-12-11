@@ -6,6 +6,8 @@ import {
   saveMeta,
   updateLearnerProfile,
   recordError,
+  resolveErrorsByTags,
+  resolveErrorsForUnit,
   markEnglishToday,
   toggleGymDate,
   toggleCurrentWeekType,
@@ -14,7 +16,13 @@ import {
   resetDefaultSchedule,
   getUnitProgress,
   getUnitContent,
+  getUnitVocab,
   saveUnitProgress,
+  addVocabItem,
+  addVocabBatch,
+  removeVocabItem,
+  reviewVocabItem,
+  getDueVocab,
   createFreeChat,
   saveFreeChat,
   saveDiagnosticSession,
@@ -42,6 +50,7 @@ import {
   summarizeFreeChat,
   askQuickQuestion,
   generateUnitOnDemand,
+  generateVocabPack,
   DIAGNOSTIC_PROMPTS,
   evaluateDiagnosticBatch,
   generateErrorDrillPrompts,
@@ -54,16 +63,21 @@ import { renderStudyView } from './studyView.js';
 import { renderLessonView } from './lessonView.js';
 import { renderChatView } from './chatView.js';
 import { renderDiagnosticView, renderDrillView } from './diagnosticView.js';
+import { renderCardsView } from './cardsView.js';
 import { renderProgressView } from './progressView.js';
 import { renderSettingsView } from './settingsView.js';
-import { esc, formatSimpleMd } from './utils.js';
+import { esc, formatSimpleMd, speakEnglish } from './utils.js';
 import { ICONS } from './icons.js';
 
 let newChatModalOpen = false;
+let addVocabModalOpen = false;
+let refreshUnitModalOpen = false;
 let chatDrafts = {}; // key -> unsent draft text
 let wasAskOpen = false;
 let wasScheduleOpen = false;
 let wasNewChatOpen = false;
+let wasAddVocabOpen = false;
+let wasRefreshUnitOpen = false;
 let wasBusy = false;
 let goalJustHit = false;
 let lastRenderedView = null;
@@ -151,13 +165,15 @@ function dismissActiveModal({ popHistory = true } = {}) {
   state.scheduleModalOpen = false;
   state.scheduleEditItem = null;
   newChatModalOpen = false;
+  addVocabModalOpen = false;
+  refreshUnitModalOpen = false;
   if (popCount > 0) popHistorySilently(popCount);
   notify();
 }
 
 export function initAppHistory() {
   initHistory({
-    hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || newChatModalOpen),
+    hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || newChatModalOpen || addVocabModalOpen || refreshUnitModalOpen),
     isHome: () => state.view === 'day',
     getCurrentSnap: () => currentRouteSnap(null),
     closeModalOnly: () => {
@@ -183,13 +199,17 @@ export function initAppHistory() {
       const closingAnyModal =
         (state.askOpen && target.modal !== 'ask') ||
         (state.scheduleModalOpen && target.modal !== 'schedule' && target.modal !== 'scheduleEdit') ||
-        (newChatModalOpen && target.modal !== 'newChat');
+        (newChatModalOpen && target.modal !== 'newChat') ||
+        (addVocabModalOpen && target.modal !== 'addVocab') ||
+        (refreshUnitModalOpen && target.modal !== 'refreshUnit');
 
       const applyState = () => {
         state.askOpen = target.modal === 'ask';
         state.scheduleModalOpen = target.modal === 'schedule' || target.modal === 'scheduleEdit';
         if (target.modal !== 'scheduleEdit') state.scheduleEditItem = null;
         newChatModalOpen = target.modal === 'newChat';
+        addVocabModalOpen = target.modal === 'addVocab';
+        refreshUnitModalOpen = target.modal === 'refreshUnit';
 
         const targetView = target.view || 'day';
         if (target.studyTab) state.studyTab = target.studyTab;
@@ -248,6 +268,20 @@ function getAskContext() {
         { label: 'Разница слов', q: 'В чём разница в живой речи между ' }
       ]
     };
+  }
+  if (state.view === 'cards' && state.cardSession?.queue?.length) {
+    const curItem = (state.vocab || []).find((v) => v.id === state.cardSession.queue[0]);
+    if (curItem) {
+      return {
+        badge: curItem.en,
+        info: `Тренировка карточки словаря: "${curItem.en}" — "${curItem.ru}". Пример: "${curItem.example || ''}"`,
+        shortcuts: [
+          { label: 'Ещё 3 примера', q: `Дай 3 коротких живых примера с фразой "${curItem.en}" и переводом.` },
+          { label: 'Синонимы', q: `Какие есть живые синонимы и оттенки у "${curItem.en}"?` },
+          { label: 'Как запомнить?', q: `Как проще запомнить фразу "${curItem.en}" и не перепутать её в речи?` }
+        ]
+      };
+    }
   }
   return {
     badge: 'Быстрый вопрос',
@@ -387,6 +421,53 @@ function renderNewChatModal(skipAnim = false) {
   `;
 }
 
+function renderAddVocabModal(skipAnim = false) {
+  if (!addVocabModalOpen) return '';
+  const animCls = skipAnim ? ' no-anim' : '';
+  return `
+    <div class="sheet-backdrop${animCls}" data-action="close-add-vocab">
+      <div class="glass-sheet${animCls}">
+        <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
+        <div class="title-md" style="margin-bottom:14px;">Новая фраза</div>
+        <form id="addVocabForm" class="col gap-3">
+          <input class="field" name="en" placeholder="Английская фраза" required />
+          <input class="field" name="ru" placeholder="Перевод" required />
+          <input class="field" name="example" placeholder="Пример (необязательно)" />
+          <div class="row gap-2">
+            <button type="button" class="btn-secondary" data-action="close-add-vocab">Отмена</button>
+            <button type="submit" class="btn-primary" style="flex:1;">Сохранить</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+function renderRefreshUnitModal(skipAnim = false) {
+  if (!refreshUnitModalOpen) return '';
+  const animCls = skipAnim ? ' no-anim' : '';
+  const meta = getUnitMeta(state.activeLessonId);
+  return `
+    <div class="sheet-backdrop${animCls}" data-action="close-refresh-unit">
+      <div class="glass-sheet${animCls}">
+        <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
+        <div class="col gap-3">
+          <div class="title-md">Обновить Unit ${meta?.id || ''}</div>
+          <div class="muted" style="font-size:13.5px; line-height:1.45;">
+            Соберу новые фразы, полезные связки и свежий сценарий диалога с учётом твоих последних ошибок.
+          </div>
+          <div class="row gap-2" style="margin-top:4px;">
+            <button type="button" class="btn-secondary" data-action="close-refresh-unit">Отмена</button>
+            <button type="button" class="btn-primary" style="flex:1;" data-action="confirm-refresh-unit" ${state.busy ? 'disabled' : ''}>
+              ${state.busy ? 'Обновляю…' : 'Обновить юнит'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 export function renderToast() {
   const toastRoot = document.getElementById('toast-root');
   if (!toastRoot) return;
@@ -451,6 +532,8 @@ export function renderApp() {
   const skipScheduleAnim = wasScheduleOpen && state.scheduleModalOpen;
   const skipAskAnim = wasAskOpen && state.askOpen;
   const skipNewChatAnim = wasNewChatOpen && newChatModalOpen;
+  const skipAddVocabAnim = wasAddVocabOpen && addVocabModalOpen;
+  const skipRefreshUnitAnim = wasRefreshUnitOpen && refreshUnitModalOpen;
 
   const viewChanged = lastRenderedView !== null && lastRenderedView !== state.view;
   const isFirstRender = lastRenderedView === null;
@@ -472,8 +555,9 @@ export function renderApp() {
       : '';
 
   // Segmented control transitions
+  const segMap = { course: 0, vocab: 1, chats: 2 };
   const studyTabChanged = !viewChanged && state.view === 'study' && lastStudyTab !== state.studyTab;
-  const prevStudySeg = studyTabChanged ? (lastStudyTab === 'chats' ? 1 : 0) : (state.studyTab === 'chats' ? 1 : 0);
+  const prevStudySeg = studyTabChanged ? (segMap[lastStudyTab] ?? 0) : (segMap[state.studyTab] ?? 0);
 
   const curViewingWeek = state.scheduleModalWeek || getCurrentWeekType();
   const weekChanged = skipScheduleAnim && lastScheduleWeek !== null && lastScheduleWeek !== curViewingWeek;
@@ -519,6 +603,7 @@ export function renderApp() {
     case 'freechat': mainHtml = renderChatView(viewOpts); break;
     case 'diagnostic': mainHtml = renderDiagnosticView(viewOpts); break;
     case 'drill': mainHtml = renderDrillView(viewOpts); break;
+    case 'cards': mainHtml = renderCardsView(viewOpts); break;
     case 'progress': mainHtml = renderProgressView(viewOpts); break;
     case 'settings': mainHtml = renderSettingsView(viewOpts); break;
     default: mainHtml = renderDayView(viewOpts);
@@ -528,6 +613,8 @@ export function renderApp() {
     ${mainHtml}
     ${renderAskSheet(skipAskAnim)}
     ${renderNewChatModal(skipNewChatAnim)}
+    ${renderAddVocabModal(skipAddVocabAnim)}
+    ${renderRefreshUnitModal(skipRefreshUnitAnim)}
   `;
 
   renderDock();
@@ -557,6 +644,8 @@ export function renderApp() {
   wasScheduleOpen = Boolean(state.view === 'day' && state.scheduleModalOpen);
   wasAskOpen = Boolean(state.askOpen);
   wasNewChatOpen = Boolean(newChatModalOpen);
+  wasAddVocabOpen = Boolean(addVocabModalOpen);
+  wasRefreshUnitOpen = Boolean(refreshUnitModalOpen);
 
   // Restore unsent drafts cleanly for matching data-draft-key elements & auto-size all textareas
   root.querySelectorAll('textarea[data-draft-key]').forEach((ta) => {
@@ -864,6 +953,12 @@ export function bindEvents() {
           const verdict = res.verdict === 'mastered' ? 'mastered' : 'review';
           state.busy = false;
           await saveUnitProgress(uid, { status: verdict, summary: res });
+          if (res.resolvedErrorTags?.length) {
+            await resolveErrorsByTags(res.resolvedErrorTags, { full: true });
+          }
+          if (verdict === 'mastered') {
+            await resolveErrorsForUnit(uid);
+          }
           await updateLearnerProfile({
             grammarLevel: res.grammarLevel || state.meta.learnerProfile.grammarLevel,
             vocabLevel: res.vocabLevel || state.meta.learnerProfile.vocabLevel,
@@ -884,7 +979,17 @@ export function bindEvents() {
         const prog = getUnitProgress(uid);
         const nextSummary = prog.summary ? { ...prog.summary, verdict: 'mastered' } : null;
         await saveUnitProgress(uid, { status: 'mastered', summary: nextSummary });
+        await resolveErrorsForUnit(uid);
         showToast(`Unit ${uid} засчитан`);
+        return;
+      }
+
+      if (action === 'dismiss-error') {
+        const tag = el.dataset.tag || '';
+        if (tag) {
+          await resolveErrorsByTags([tag], { full: true });
+          showToast('Пробел закрыт');
+        }
         return;
       }
 
@@ -896,6 +1001,188 @@ export function bindEvents() {
           goalCount: 0,
           summary: null
         });
+        return;
+      }
+
+      if (action === 'open-refresh-unit') {
+        flushPendingSheetClose();
+        refreshUnitModalOpen = true;
+        pushRouteState(currentRouteSnap('refreshUnit'));
+        notify();
+        return;
+      }
+
+      if (action === 'close-refresh-unit') {
+        if (el.classList.contains('sheet-backdrop') && e.target !== el) return;
+        closeSheetAnimated(() => {
+          refreshUnitModalOpen = false;
+          if (history.state?.modal === 'refreshUnit') popHistorySilently(1);
+          notify();
+        });
+        return;
+      }
+
+      if (action === 'confirm-refresh-unit') {
+        const uid = state.activeLessonId;
+        const meta = getUnitMeta(uid);
+        const prevContent = getUnitContent(uid);
+        state.busy = true;
+        notify();
+        try {
+          const generated = await generateUnitOnDemand(meta, { refresh: true, previousContent: prevContent });
+          refreshUnitModalOpen = false;
+          if (history.state?.modal === 'refreshUnit') popHistorySilently(1);
+          // Clear stale drafts for this unit
+          delete chatDrafts[`step1-${uid}`];
+          delete chatDrafts[`unit-${uid}`];
+          for (const k of Object.keys(chatDrafts)) {
+            if (k.startsWith(`step3-${uid}-`)) delete chatDrafts[k];
+          }
+          state.busy = false;
+          state.stepTransition = 'next';
+          await saveUnitProgress(uid, {
+            generatedContent: generated,
+            status: 'in_progress',
+            step: 1,
+            checkAnswer: '',
+            checkFeedback: null,
+            warmupIdx: 0,
+            warmupHistory: [],
+            dialogueMessages: [],
+            goalCount: 0,
+            summary: null
+          });
+          showToast(`Unit ${uid} обновлён под новые ошибки`);
+        } finally {
+          if (state.busy) {
+            state.busy = false;
+            notify();
+          }
+        }
+        return;
+      }
+
+      // Speech & Vocabulary / Flashcards
+      if (action === 'speak-text') {
+        speakEnglish(el.dataset.text || '');
+        return;
+      }
+
+      if (action === 'save-vocab') {
+        const res = await addVocabItem({
+          en: el.dataset.en,
+          ru: el.dataset.ru,
+          example: el.dataset.example,
+          unitId: el.dataset.unit ? Number(el.dataset.unit) : null
+        });
+        showToast(res.duplicate ? 'Уже в словаре' : 'Добавлено в словарь');
+        return;
+      }
+
+      if (action === 'save-unit-vocab-all') {
+        const uid = Number(el.dataset.unit || state.activeLessonId);
+        const items = getUnitVocab(uid).map((v) => ({ ...v, unitId: uid }));
+        const count = await addVocabBatch(items);
+        showToast(count > 0 ? `Добавлено фраз: ${count}` : 'Все фразы уже в словаре');
+        return;
+      }
+
+      if (action === 'remove-vocab') {
+        await removeVocabItem(el.dataset.id);
+        showToast('Удалено из словаря');
+        return;
+      }
+
+      if (action === 'open-add-vocab') {
+        flushPendingSheetClose();
+        addVocabModalOpen = true;
+        pushRouteState(currentRouteSnap('addVocab'));
+        notify();
+        return;
+      }
+
+      if (action === 'close-add-vocab') {
+        if (el.classList.contains('sheet-backdrop') && e.target !== el) return;
+        closeSheetAnimated(() => {
+          addVocabModalOpen = false;
+          if (history.state?.modal === 'addVocab') popHistorySilently(1);
+          notify();
+        });
+        return;
+      }
+
+      if (action === 'generate-vocab-pack') {
+        if (state.busy) return;
+        state.busy = true;
+        notify();
+        try {
+          const existing = (state.vocab || []).map((v) => v.en);
+          const items = await generateVocabPack(existing);
+          const count = await addVocabBatch(items);
+          state.busy = false;
+          if (state.view === 'cards' && count > 0) {
+            const due = getDueVocab().map((v) => v.id);
+            state.cardSession = { queue: due, total: due.length, doneCount: 0, remembered: 0, flipped: false, done: due.length === 0 };
+            notify();
+          }
+          showToast(count > 0 ? `Добавлено фраз: ${count}` : 'Новых фраз не нашлось');
+        } finally {
+          if (state.busy) {
+            state.busy = false;
+            notify();
+          }
+        }
+        return;
+      }
+
+      if (action === 'start-cards') {
+        const mode = el.dataset.mode || 'due';
+        const pool = mode === 'all' ? (state.vocab || []) : getDueVocab();
+        const queue = (pool.length ? pool : (state.vocab || [])).map((v) => v.id);
+        if (!queue.length) {
+          showToast('Сначала добавь фразы в словарь', 'warn');
+          return;
+        }
+        state.cardSession = {
+          queue,
+          total: queue.length,
+          doneCount: 0,
+          remembered: 0,
+          flipped: false,
+          done: false
+        };
+        navigate('cards');
+        return;
+      }
+
+      if (action === 'flip-card') {
+        if (state.cardSession && !state.cardSession.flipped) {
+          state.cardSession.flipped = true;
+          notify();
+        }
+        return;
+      }
+
+      if (action === 'rate-card') {
+        const sess = state.cardSession;
+        if (!sess || !sess.queue?.length) return;
+        const remembered = el.dataset.remembered === '1';
+        const curId = sess.queue.shift();
+        await reviewVocabItem(curId, remembered);
+        await markEnglishToday();
+        if (remembered) {
+          sess.doneCount += 1;
+          sess.remembered += 1;
+        } else {
+          // Put card back at the end of the session so user actively recalls it again
+          sess.queue.push(curId);
+        }
+        sess.flipped = false;
+        if (sess.queue.length === 0) {
+          sess.done = true;
+        }
+        state.stepTransition = 'next';
+        notify();
         return;
       }
 
@@ -939,6 +1226,9 @@ export function bindEvents() {
           });
           for (const err of res.topErrors || []) {
             await recordError(err);
+          }
+          if (res.resolvedErrorTags?.length) {
+            await resolveErrorsByTags(res.resolvedErrorTags, { full: true });
           }
           showToast('Профиль обновлён');
         } finally {
@@ -1201,7 +1491,7 @@ export function bindEvents() {
 
   // Escape closes any open modal/sheet smoothly
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || newChatModalOpen)) {
+    if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || newChatModalOpen || addVocabModalOpen || refreshUnitModalOpen)) {
       closeSheetAnimated(() => dismissActiveModal({ popHistory: true }));
     }
   });
@@ -1243,6 +1533,22 @@ export function bindEvents() {
         const fd = new FormData(form);
         newChatModalOpen = false;
         await createFreeChat(String(fd.get('title') || ''), String(fd.get('topic') || ''));
+        return;
+      }
+
+      if (formId === 'addVocabForm') {
+        const fd = new FormData(form);
+        const en = String(fd.get('en') || '').trim();
+        const ru = String(fd.get('ru') || '').trim();
+        const example = String(fd.get('example') || '').trim();
+        if (!en || !ru) {
+          showToast('Заполни фразу и перевод', 'warn');
+          return;
+        }
+        addVocabModalOpen = false;
+        if (history.state?.modal === 'addVocab') popHistorySilently(1);
+        const res = await addVocabItem({ en, ru, example });
+        showToast(res.duplicate ? 'Уже в словаре' : 'Фраза добавлена');
         return;
       }
 
@@ -1359,6 +1665,10 @@ export function bindEvents() {
             status: prog.status === 'new' ? 'in_progress' : prog.status
           });
           if (res.correction) await recordError(res.correction);
+          if (res.resolvedErrorTags?.length) {
+            const cleared = await resolveErrorsByTags(res.resolvedErrorTags);
+            if (cleared > 0) showToast(`Пробел закрыт (${cleared})`);
+          }
           if (res.learnerSignal) {
             await updateLearnerProfile({
               grammarLevel: res.learnerSignal.grammarLevel || state.meta.learnerProfile.grammarLevel,
@@ -1420,6 +1730,10 @@ export function bindEvents() {
           chat.messages = [...(chat.messages || []), userMsg, aiMsg];
           await saveFreeChat(chat);
           if (res.correction) await recordError(res.correction);
+          if (res.resolvedErrorTags?.length) {
+            const cleared = await resolveErrorsByTags(res.resolvedErrorTags);
+            if (cleared > 0) showToast(`Пробел закрыт (${cleared})`);
+          }
           if (res.learnerSignal) {
             await updateLearnerProfile({
               grammarLevel: res.learnerSignal.grammarLevel || state.meta.learnerProfile.grammarLevel,
@@ -1471,6 +1785,9 @@ export function bindEvents() {
           chatDrafts[`drill-${sess.idx}`] = '';
           sess.results[sess.idx] = { answer, ...fb };
           await saveDrillSession(sess);
+          if (fb.passed && item.errorTag) {
+            await resolveErrorsByTags([item.errorTag], { full: true });
+          }
           await markEnglishToday();
         } finally {
           state.busy = false;

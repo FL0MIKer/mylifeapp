@@ -407,6 +407,10 @@ button.ice-pill:active {
   grid-template-columns: repeat(2, 1fr);
 }
 
+.seg-wrap.seg-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .seg-indicator {
   position: absolute;
   top: 4px;
@@ -421,6 +425,10 @@ button.ice-pill:active {
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
   will-change: transform;
+}
+
+.seg-wrap.seg-3 .seg-indicator {
+  width: calc((100% - 8px) / 3);
 }
 
 .seg-btn {

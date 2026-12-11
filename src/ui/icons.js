@@ -14,5 +14,7 @@ export const ICONS = {
   plus: `<svg width="14" height="14" viewBox="0 0 24 24" ${ATTRS}><path d="M12 5v14M5 12h14"/></svg>`,
   close: `<svg width="14" height="14" viewBox="0 0 24 24" ${ATTRS}><path d="M18 6L6 18M6 6l12 12"/></svg>`,
   arrowUp: `<svg width="13" height="13" viewBox="0 0 24 24" ${ATTRS}><path d="M12 19V5M6 11l6-6 6 6"/></svg>`,
-  check: `<svg width="13" height="13" viewBox="0 0 24 24" ${ATTRS}><path d="M20 6L9 17l-5-5"/></svg>`
+  check: `<svg width="13" height="13" viewBox="0 0 24 24" ${ATTRS}><path d="M20 6L9 17l-5-5"/></svg>`,
+  refresh: `<svg width="15" height="15" viewBox="0 0 24 24" ${ATTRS}><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`,
+  volume: `<svg width="14" height="14" viewBox="0 0 24 24" ${ATTRS}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
 };

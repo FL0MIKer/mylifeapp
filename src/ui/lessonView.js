@@ -1,4 +1,4 @@
-import { state, getUnitProgress, getUnitContent } from '../state/store.js';
+import { state, getUnitProgress, getUnitContent, getUnitVocab, hasVocabEn } from '../state/store.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
 import { ICONS } from './icons.js';
@@ -24,7 +24,10 @@ export function renderLessonView(opts = {}) {
           <div class="truncate" style="font-size:14px; font-weight:600;">Unit ${meta.id} · ${esc(meta.title)}</div>
           <div class="muted" style="font-size:11px;">Шаг ${step} из 4 · ${STEP_LABELS[step - 1]}</div>
         </div>
-        ${headerAskBtnHtml()}
+        <div class="row gap-1" style="flex-shrink:0;">
+          ${content ? `<button class="btn-icon" data-action="open-refresh-unit" aria-label="Обновить юнит" title="Обновить юнит под новые ошибки" ${state.busy ? 'disabled' : ''}>${ICONS.refresh}</button>` : ''}
+          ${headerAskBtnHtml()}
+        </div>
       </div>
       <div class="step-bars">
         ${[1, 2, 3, 4].map((s) => `
@@ -139,6 +142,50 @@ export function renderLessonView(opts = {}) {
             </div>
           ` : ''}
         </section>
+
+        ${(() => {
+          const vocabList = getUnitVocab(unitId);
+          if (!vocabList.length) return '';
+          const unsavedCount = vocabList.filter((v) => !hasVocabEn(v.en)).length;
+          return `
+            <section class="glass card-pad col gap-2">
+              <div class="row-between" style="margin-bottom:4px;">
+                <span class="kicker ice">Полезные фразы · ${vocabList.length}</span>
+                ${unsavedCount > 0 ? `
+                  <button class="ice" style="font-size:11.5px; font-weight:500;" data-action="save-unit-vocab-all" data-unit="${unitId}">Добавить все</button>
+                ` : `<span class="dim" style="font-size:11px;">Все в словаре</span>`}
+              </div>
+              <div class="col gap-2">
+                ${vocabList.map((v) => {
+                  const saved = hasVocabEn(v.en);
+                  return `
+                    <div class="glass-inset vocab-row">
+                      <div class="row-between" style="gap:8px;">
+                        <div class="col min-w-0" style="flex:1; gap:1px;">
+                          <span style="font-size:13.5px; font-weight:500; color:#fff;">${esc(v.en)}</span>
+                          <span class="muted" style="font-size:12px;">${esc(v.ru)}</span>
+                        </div>
+                        <div class="row gap-1" style="flex-shrink:0;">
+                          <button class="btn-icon" style="width:28px;height:28px;" data-action="speak-text" data-text="${esc(v.en)}" aria-label="Озвучить">${ICONS.volume}</button>
+                          <button class="${saved ? 'ice-pill' : 'btn-icon'}" style="width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;"
+                            data-action="save-vocab"
+                            data-en="${esc(v.en)}"
+                            data-ru="${esc(v.ru)}"
+                            data-example="${esc(v.example || '')}"
+                            data-unit="${unitId}"
+                            aria-label="${saved ? 'В словаре' : 'Добавить в словарь'}">
+                            ${saved ? ICONS.check : ICONS.plus}
+                          </button>
+                        </div>
+                      </div>
+                      ${v.example ? `<div class="dim" style="font-size:11.5px; line-height:1.38;">${esc(v.example)}</div>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+          `;
+        })()}
 
         <button class="btn-primary w-full" data-action="lesson-step" data-step="3">К прогреву (3 фразы)</button>
       </main>
@@ -258,7 +305,7 @@ export function renderLessonView(opts = {}) {
             return `
               <div class="msg-wrap user${isNew ? ' msg-new-user' : ''}">
                 <div class="bubble bubble-user">${esc(m.text)}</div>
-                ${renderFixChip(m.id, m.correction, expanded)}
+                ${renderFixChip(m.id, m.correction, expanded, hasVocabEn(m.correction?.better))}
               </div>
             `;
           }).join('')}

@@ -1,7 +1,8 @@
-import { state, getUnitProgress } from '../state/store.js';
+import { state, getUnitProgress, getDueVocab } from '../state/store.js';
 import { MURPHY_RED_BLOCKS } from '../data/murphyRed.js';
 import { CURATED_UNITS } from '../data/curatedUnits.js';
 import { esc, formatRelativeDate } from './utils.js';
+import { ICONS } from './icons.js';
 
 function renderCourseTab() {
   const q = (state.courseSearch || '').trim().toLowerCase();
@@ -85,6 +86,68 @@ function renderCourseTab() {
   `;
 }
 
+function renderVocabTab() {
+  const list = state.vocab || [];
+  const due = getDueVocab();
+  const masteredCount = list.filter((v) => (v.box || 0) >= 3).length;
+
+  return `
+    <section class="glass card-pad col gap-3">
+      <div class="row-between">
+        <div class="title-sm">Карточки</div>
+        <span class="muted tabular" style="font-size:11.5px;">${list.length} фраз · усвоено ${masteredCount}</span>
+      </div>
+
+      ${list.length > 0 ? `
+        <button class="btn-primary w-full" data-action="start-cards" data-mode="${due.length > 0 ? 'due' : 'all'}">
+          ${due.length > 0 ? `Учить на повтор (${due.length})` : `Повторить колоду (${list.length})`}
+        </button>
+      ` : `
+        <button class="btn-primary w-full" data-action="generate-vocab-pack" ${state.busy ? 'disabled' : ''}>
+          ${state.busy ? 'Подбираю 5 фраз…' : '+ Подобрать 5 живых фраз'}
+        </button>
+      `}
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button class="btn-secondary" style="font-size:12.5px;" data-action="generate-vocab-pack" ${state.busy ? 'disabled' : ''}>
+          ${state.busy ? 'Загрузка…' : '+ 5 новых фраз'}
+        </button>
+        <button class="btn-secondary" style="font-size:12.5px;" data-action="open-add-vocab">Своя фраза</button>
+      </div>
+    </section>
+
+    ${list.length > 0 ? `
+      <div class="col gap-2">
+        ${list.map((v) => {
+          const isMastered = (v.box || 0) >= 3;
+          const isDue = (v.nextReviewAt || 0) <= Date.now();
+          const dotCls = isMastered ? 'dot-ok' : isDue ? 'dot-ice' : 'dot-off';
+          return `
+            <div class="glass-inset vocab-row">
+              <div class="row-between" style="gap:8px;">
+                <div class="row gap-2 min-w-0" style="flex:1;">
+                  <span class="dot ${dotCls}"></span>
+                  <span style="font-size:14px; font-weight:500;">${esc(v.en)}</span>
+                </div>
+                <div class="row gap-1" style="flex-shrink:0;">
+                  <button class="btn-icon" style="width:28px;height:28px;" data-action="speak-text" data-text="${esc(v.en)}" aria-label="Озвучить">${ICONS.volume}</button>
+                  <button class="btn-icon" style="width:28px;height:28px;" data-action="remove-vocab" data-id="${esc(v.id)}" aria-label="Удалить">${ICONS.close}</button>
+                </div>
+              </div>
+              <div class="muted" style="font-size:12.5px; padding-left:14px;">${esc(v.ru)}</div>
+              ${v.example ? `<div class="dim" style="font-size:11.5px; padding-left:14px; line-height:1.38;">${esc(v.example)}</div>` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : `
+      <div class="muted" style="text-align:center; padding:18px 8px; font-size:13px;">
+        Сохраняй полезные фразы прямо из уроков и правок, или нажми «+ Подобрать 5 живых фраз»
+      </div>
+    `}
+  `;
+}
+
 function renderChatsTab() {
   const chats = Object.values(state.freeChats || {}).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
@@ -118,10 +181,12 @@ function renderChatsTab() {
 }
 
 export function renderStudyView(opts = {}) {
-  const segTo = state.studyTab === 'chats' ? 1 : 0;
+  const segMap = { course: 0, vocab: 1, chats: 2 };
+  const segTo = segMap[state.studyTab] ?? 0;
   const segFrom = typeof opts.prevStudySeg === 'number' ? opts.prevStudySeg : segTo;
   const screenCls = `screen${opts.screenAnim || ''}`;
   const contentCls = opts.studyTabChanged ? 'col gap-3 tab-fade' : 'col gap-3';
+  const dueCount = getDueVocab().length;
 
   return `
     <main class="${screenCls}">
@@ -133,14 +198,15 @@ export function renderStudyView(opts = {}) {
         <span class="glass-pill badge">Красный Мёрфи</span>
       </header>
 
-      <div class="seg-wrap">
+      <div class="seg-wrap seg-3">
         <div class="seg-indicator" style="--seg-idx:${segFrom};" data-seg-to="${segTo}"></div>
-        <button class="seg-btn ${state.studyTab === 'course' ? 'active' : ''}" data-action="study-tab" data-tab="course">Курс (115)</button>
-        <button class="seg-btn ${state.studyTab === 'chats' ? 'active' : ''}" data-action="study-tab" data-tab="chats">Свободные чаты</button>
+        <button class="seg-btn ${state.studyTab === 'course' ? 'active' : ''}" data-action="study-tab" data-tab="course">Курс</button>
+        <button class="seg-btn ${state.studyTab === 'vocab' ? 'active' : ''}" data-action="study-tab" data-tab="vocab">Слова${dueCount > 0 ? ` · ${dueCount}` : ''}</button>
+        <button class="seg-btn ${state.studyTab === 'chats' ? 'active' : ''}" data-action="study-tab" data-tab="chats">Чаты</button>
       </div>
 
       <div class="${contentCls}">
-        ${state.studyTab === 'course' ? renderCourseTab() : renderChatsTab()}
+        ${state.studyTab === 'course' ? renderCourseTab() : state.studyTab === 'vocab' ? renderVocabTab() : renderChatsTab()}
       </div>
     </main>
   `;
