@@ -52,6 +52,11 @@ export function renderLessonView(opts = {}) {
           <button class="btn-primary w-full" data-action="generate-unit" data-unit="${meta.id}" ${state.busy ? 'disabled' : ''}>
             ${state.busy ? 'Подготавливаю урок…' : 'Подготовить урок'}
           </button>
+          ${prog.status === 'mastered' ? `
+            <button class="btn-secondary w-full" data-action="unmark-unit-mastered" ${state.busy ? 'disabled' : ''}>Снять зачёт</button>
+          ` : `
+            <button class="btn-secondary w-full" data-action="mark-unit-mastered" ${state.busy ? 'disabled' : ''}>Засчитать самостоятельно</button>
+          `}
         </section>
       </main>
     `;
@@ -329,9 +334,14 @@ export function renderLessonView(opts = {}) {
               </div>
               <div class="muted" style="font-size:13px;">${esc(prog.summary.summaryRu)}</div>
               <div class="row gap-2" style="margin-top:4px;">
-                <button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">${prog.status === 'mastered' ? 'Ещё раз' : 'Пройти заново'}</button>
+                ${prog.status !== 'mastered'
+                  ? `<button class="btn-secondary" style="flex:1;" data-action="mark-unit-mastered">Засчитать</button>`
+                  : `<button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">Ещё раз</button>`}
                 <button class="btn-primary" style="flex:1;" data-action="nav" data-view="study">К курсу</button>
               </div>
+              ${prog.status !== 'mastered' ? `
+                <button class="muted" style="font-size:12px; padding-top:4px;" data-action="reset-unit-dialogue">Пройти диалог заново</button>
+              ` : ''}
             </section>
           ` : ''}
         </div>

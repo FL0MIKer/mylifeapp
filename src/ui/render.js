@@ -397,21 +397,32 @@ function renderAddVocabModal(skipAnim = false) {
 function renderRefreshUnitModal(skipAnim = false) {
   if (!refreshUnitModalOpen) return '';
   const animCls = skipAnim ? ' no-anim' : '';
-  const meta = getUnitMeta(state.activeLessonId);
+  const uid = state.activeLessonId;
+  const meta = getUnitMeta(uid);
+  const prog = getUnitProgress(uid);
+  const isMastered = prog.status === 'mastered';
   return `
     <div class="sheet-backdrop${animCls}" data-action="close-refresh-unit">
       <div class="glass-sheet${animCls}">
         <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
         <div class="col gap-3">
-          <div class="title-md">Обновить Unit ${meta?.id || ''}</div>
-          <div class="muted" style="font-size:13.5px; line-height:1.45;">
-            Соберу новые задания, слова, фразы и свежий сценарий диалога с учётом твоих последних ошибок.
+          <div class="row-between">
+            <div class="title-md">Unit ${meta?.id || ''}</div>
+            ${isMastered ? `<span class="row gap-1 muted" style="font-size:12px;"><span class="dot dot-ok"></span>Усвоен</span>` : ''}
           </div>
-          <div class="row gap-2" style="margin-top:4px;">
-            <button type="button" class="btn-secondary" data-action="close-refresh-unit">Отмена</button>
-            <button type="button" class="btn-primary" style="flex:1;" data-action="confirm-refresh-unit" ${state.busy ? 'disabled' : ''}>
-              ${state.busy ? 'Обновляю…' : 'Обновить юнит'}
-            </button>
+          <div class="muted" style="font-size:13.5px; line-height:1.45;">
+            Можно обновить урок под свежие ошибки или отметить статус юнита вручную.
+          </div>
+          <button type="button" class="btn-primary w-full" data-action="confirm-refresh-unit" ${state.busy ? 'disabled' : ''}>
+            ${state.busy ? 'Обновляю…' : 'Обновить задания и диалог'}
+          </button>
+          <div class="row gap-2">
+            <button type="button" class="btn-secondary" data-action="close-refresh-unit">Закрыть</button>
+            ${isMastered ? `
+              <button type="button" class="btn-secondary" style="flex:1;" data-action="unmark-unit-mastered" ${state.busy ? 'disabled' : ''}>Снять зачёт</button>
+            ` : `
+              <button type="button" class="btn-secondary" style="flex:1;" data-action="mark-unit-mastered" ${state.busy ? 'disabled' : ''}>Засчитать юнит</button>
+            `}
           </div>
         </div>
       </div>
@@ -919,6 +930,33 @@ export function bindEvents() {
             notify();
           }
         }
+        return;
+      }
+
+      if (action === 'mark-unit-mastered') {
+        const uid = state.activeLessonId;
+        const prog = getUnitProgress(uid);
+        const nextSummary = prog.summary ? { ...prog.summary, verdict: 'mastered' } : null;
+        if (refreshUnitModalOpen) {
+          refreshUnitModalOpen = false;
+          if (history.state?.modal === 'refreshUnit') popHistorySilently(1);
+        }
+        await saveUnitProgress(uid, { status: 'mastered', summary: nextSummary });
+        showToast(`Unit ${uid} засчитан`);
+        return;
+      }
+
+      if (action === 'unmark-unit-mastered') {
+        const uid = state.activeLessonId;
+        const prog = getUnitProgress(uid);
+        const nextSummary = prog.summary ? { ...prog.summary, verdict: 'review' } : null;
+        const nextStatus = (prog.summary || prog.dialogueMessages?.length || prog.warmupHistory?.length) ? 'review' : 'new';
+        if (refreshUnitModalOpen) {
+          refreshUnitModalOpen = false;
+          if (history.state?.modal === 'refreshUnit') popHistorySilently(1);
+        }
+        await saveUnitProgress(uid, { status: nextStatus, summary: nextSummary });
+        showToast(`Зачёт с Unit ${uid} снят`);
         return;
       }
 
