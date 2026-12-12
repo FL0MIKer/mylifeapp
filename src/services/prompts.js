@@ -1,7 +1,92 @@
 import { callGemini } from './gemini.js';
 import { state } from '../state/store.js';
+import { UNIT_VOCAB } from '../data/unitVocab.js';
 
-function profileContext() {
+const VOCAB_THEMES = [
+  'кухня, готовка и продукты',
+  'поездки, отели и дорога',
+  'квартира, переезд и бытовые мелочи',
+  'музыка, концерты и наушники',
+  'кино, сериалы и книги',
+  'погода, прогулки и природа',
+  'покупки, одежда и стиль',
+  'телефон, приложения и гаджеты',
+  'друзья, встречи и договорённости',
+  'деньги, цены и планирование бюджета',
+  'сон, утренние привычки и энергия',
+  'эмоции, реакции и характер людей',
+  'город, транспорт и маршруты',
+  'планы, дедлайны и организация дня',
+  'самочувствие, отдых и восстановление',
+  'фото, творчество и хобби',
+  'кафе, рестораны и заказы еды',
+  'спорт, игры и командные активности',
+  'учёба, проекты и новые навыки',
+  'неожиданные случаи и забавные совпадения'
+];
+
+function pickFreshThemes(seed = 0) {
+  const n = VOCAB_THEMES.length;
+  const i1 = Math.abs(Math.floor(seed + Math.random() * n)) % n;
+  const i2 = (i1 + 3 + Math.floor(Math.random() * (n - 4))) % n;
+  return `${VOCAB_THEMES[i1]}; ${VOCAB_THEMES[i2]}`;
+}
+
+function collectUsedVocab(extraItems = []) {
+  const seen = new Set();
+  const ordered = [];
+  const push = (raw) => {
+    const clean = String(raw || '').trim();
+    if (!clean) return;
+    const norm = clean.toLowerCase();
+    if (seen.has(norm)) return;
+    seen.add(norm);
+    ordered.push(clean);
+  };
+
+  // 1. Explicit extras (e.g., previous unit vocab on refresh)
+  for (const item of extraItems || []) {
+    push(typeof item === 'string' ? item : item?.en);
+  }
+  // 2. All user's saved vocabulary cards
+  for (const v of state.vocab || []) {
+    push(v?.en);
+  }
+  // 3. Vocab already generated in any unit
+  for (const prog of Object.values(state.unitProgress || {})) {
+    for (const v of prog?.generatedContent?.vocab || []) {
+      push(v?.en);
+    }
+  }
+  // 4. Curated vocab from units the learner has already touched/opened
+  for (const [uid, prog] of Object.entries(state.unitProgress || {})) {
+    if (prog && prog.status !== 'new') {
+      for (const v of UNIT_VOCAB[Number(uid)] || []) {
+        push(v?.en);
+      }
+    }
+  }
+
+  return { set: seen, list: ordered };
+}
+
+function dedupeVocabItems(items, usedSet, limit = 5) {
+  const localSeen = new Set();
+  const out = [];
+  for (const item of items || []) {
+    const en = String(item?.en || '').trim();
+    const ru = String(item?.ru || '').trim();
+    if (!en || !ru) continue;
+    const norm = en.toLowerCase();
+    if (usedSet.has(norm) || localSeen.has(norm)) continue;
+    localSeen.add(norm);
+    out.push({ en, ru, example: String(item?.example || '').trim() });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function profileContext({ includeActiveVocab = true } = {}) {
   const p = state.meta.learnerProfile;
   const allProg = Object.values(state.unitProgress || {});
   const mastered = allProg
@@ -40,7 +125,7 @@ function profileContext() {
     `- Прогресс по Красному Мёрфи: усвоено [${mastered.join(', ') || 'пока нет'}]; на повторе [${review.join(', ') || 'нет'}].`,
     '- Главная цель: закрыть реальные пробелы в грамматике (Красный Мёрфи), расширять живой словарный запас и свободно общаться. БЕЗ геймификации, БЕЗ мемов, БЕЗ наигранных похвал.',
     '- РАЗНООБРАЗИЕ ТЕМ (СТРОГО): НЕ зацикливайся на универе, МИСИС и спортзале! Чередуй живые повседневные темы: прогулки по городу, музыка, кино и сериалы, техника и гаджеты, путешествия, кафе и еда, друзья, планы на выходные, баскетбол и игры, бытовые ситуации, забавные случаи. Органично вплетай 1–2 полезных живых слова или фразовых глагола уровня A2–B1.',
-    activeVocab ? `- Слова/связки в словаре ученика (иногда органично используй их для закрепления): ${activeVocab}.` : '',
+    includeActiveVocab && activeVocab ? `- Слова/связки в словаре ученика (иногда органично используй их для закрепления): ${activeVocab}.` : '',
     errs ? `- Реальные частые ошибки ученика (учитывай и мягко отрабатывай):\n${errs}` : '- Частые ошибки пока собираются.',
     recentSummaries ? `- Недавние итоги занятий:\n${recentSummaries}` : ''
   ].filter(Boolean).join('\n');
@@ -242,13 +327,18 @@ ${profileContext()}
 
 // Генерация или пересборка юнита из 115 тем Красного Мёрфи с учётом свежих ошибок (кэшируется в IndexedDB)
 export async function generateUnitOnDemand(unitMeta, { refresh = false, previousContent = null } = {}) {
+  const used = collectUsedVocab([...(previousContent?.vocab || []), ...(UNIT_VOCAB[unitMeta.id] || [])]);
+  const bannedStr = used.list.slice(0, 160).join(', ');
+  const freshThemes = pickFreshThemes(unitMeta.id * 7 + (refresh ? 13 : 0));
+
   const prevHints = refresh && previousContent
     ? `\nВАЖНО (ОБНОВЛЕНИЕ ЮНИТА): Ученик обновляет этот юнит под новые ошибки! НЕ повторяй прошлую фразу проверки ("${previousContent.checkPromptRu || ''}"), прошлые фразы прогрева (${JSON.stringify(previousContent.warmups || [])}) и прошлый сценарий ("${previousContent.dialogue?.scenario || ''}"). Придумай 100% свежие живые ситуации, встроенно отрабатывая его актуальные частые ошибки из профиля!`
     : '';
 
   const systemInstruction = `Ты методист английского языка. Создай компактный, качественный урок по теме Unit ${unitMeta.id} Красного Мёрфи (${unitMeta.title} — ${unitMeta.ru}) с учётом профиля и реальных ошибок ученика.
-${profileContext()}${prevHints}
-Без копирования текстов учебника — только оригинальные современные жизненные примеры из разных сфер жизни (город, друзья, поездки, кино, музыка, гаджеты, кафе, быт, спорт — НЕ только универ и зал!). Без воды и без кринжа.
+${profileContext({ includeActiveVocab: false })}${prevHints}
+Без копирования текстов учебника — только оригинальные современные жизненные примеры (фокус тем для этого урока: ${freshThemes}). Без воды и без кринжа.
+${bannedStr ? `СТРОГИЙ ЧЁРНЫЙ СПИСОК ДЛЯ VOCAB (НЕЛЬЗЯ повторять НИ ОДНО из этих уже изученных/использованных слов и фраз): ${bannedStr}.` : ''}
 Верни строго JSON:
 {
   "checkPromptRu": "1 естественная русская фраза для проверки до правила",
@@ -262,43 +352,51 @@ ${profileContext()}${prevHints}
   "points": ["короткий нюанс 1", "короткий нюанс 2"],
   "vocab": [
     {
-      "en": "полезное отдельное слово ИЛИ живая связка/фразовый глагол (A2+–B1)",
+      "en": "СОВЕРШЕННО НОВОЕ полезное отдельное слово ИЛИ живая связка/фразовый глагол (A2+–B1), которого НЕТ в чёрном списке",
       "ru": "краткий естественный перевод на русском",
       "example": "1 живое предложение-пример на английском с темой этого юнита"
     }
   ],
   "warmups": ["русская фраза 1", "русская фраза 2", "русская фраза 3"],
   "dialogue": {
-    "scenario": "живая жизненная ситуация (1 предложение, НЕ обязательно про универ или зал)",
+    "scenario": "живая жизненная ситуация (1 предложение, НЕ про универ или зал)",
     "openingLine": "естественная первая реплика собеседника на английском",
     "goalLabel": "КОРОТКАЯ конкретная задача на русском до 52 символов (напр.: Задай 3 вопроса с Are/Is ... -ing?)",
     "grammarFocus": "grammar focus description in English",
     "targetCount": 3
   }
 }
-В массиве vocab дай ровно 5 пунктов: 2 сильных полезных отдельных слова (глагол, прилагательное или наречие A2+–B1) и 3 живые фразы/связки.`;
+В массиве vocab дай ровно 6 СВЕЖИХ неповторяющихся пунктов (по темам: ${freshThemes}): 3 полезных отдельных слова (глагол, прилагательное, наречие или существительное A2+–B1) и 3 живые фразы/связки.`;
 
   const res = await callGemini({
     systemInstruction,
-    contents: [{ role: 'user', parts: [{ text: `${refresh ? 'Обнови заново' : 'Сгенерируй'} Unit ${unitMeta.id}: ${unitMeta.title} (${unitMeta.ru})` }] }],
+    contents: [{ role: 'user', parts: [{ text: `${refresh ? 'Обнови заново' : 'Сгенерируй'} Unit ${unitMeta.id}: ${unitMeta.title} (${unitMeta.ru}). Все слова в vocab должны быть 100% новыми.` }] }],
     jsonMode: true,
-    temperature: refresh ? 0.65 : 0.5,
+    temperature: refresh ? 0.82 : 0.72,
     tier: 'fast'
   });
-  return res.json;
+  const data = res.json;
+  if (data && Array.isArray(data.vocab)) {
+    const uniqueVocab = dedupeVocabItems(data.vocab, used.set, 5);
+    data.vocab = uniqueVocab.length > 0 ? uniqueVocab : data.vocab.slice(0, 5);
+  }
+  return data;
 }
 
 // Быстрая генерация подборки из 5 новых слов и живых фраз (A2+–B1) для словаря и карточек
 export async function generateVocabPack(existingEnList = []) {
-  const skip = existingEnList.slice(0, 40).join(', ');
-  const systemInstruction = `Ты преподаватель живого современного английского. Подбери 5 по-настоящему полезных единиц уровня A2+ / B1 для расширения активного словаря ученика:
-- 2–3 сильных ОТДЕЛЬНЫХ СЛОВА (живые глаголы, прилагательные, наречия или существительные — например: afford, crowded, reliable, postpone, exhausted, eventually, awkward, convenient);
-- 2–3 живые разговорные ФРАЗЫ / фразовых глагола / устойчивых связки.
-${profileContext()}
+  const used = collectUsedVocab(existingEnList);
+  const skip = used.list.slice(0, 160).join(', ');
+  const freshThemes = pickFreshThemes(Date.now());
+
+  const systemInstruction = `Ты преподаватель живого современного английского. Подбери 6 СОВЕРШЕННО НОВЫХ полезных единиц уровня A2+ / B1 для расширения активного словаря ученика (темы на этот раз: ${freshThemes}):
+- 3 сильных ОТДЕЛЬНЫХ СЛОВА (живые глаголы, прилагательные, наречия или существительные);
+- 3 живые разговорные ФРАЗЫ / фразовых глагола / устойчивых связки.
+${profileContext({ includeActiveVocab: false })}
 Правила:
-- Выбирай РАЗНЫЕ сферы жизни (общение, город, музыка/кино, технологии, поездки, привычки, эмоции, быт — НЕ только универ и зал!).
-- Учитывай частые лексические пробелы ученика (предлоги, глаголы движения, одежда/действия, устойчивые коллокации).
-- НЕ повторяй уже сохранённые слова и фразы: ${skip || 'пока пусто'}.
+- Выбирай лексику именно из тем "${freshThemes}" (разнообразная повседневная жизнь — НЕ универ и зал!).
+- Учитывай частые лексические пробелы ученика (предлоги, глаголы движения, устойчивые коллокации).
+- СТРОГО ЗАПРЕЩЕНО повторять или давать синонимичные дубли этих уже сохранённых/виденных слов и фраз: ${skip || 'пока пусто'}.
 Верни строго JSON:
 {
   "items": [
@@ -312,12 +410,14 @@ ${profileContext()}
 
   const res = await callGemini({
     systemInstruction,
-    contents: [{ role: 'user', parts: [{ text: 'Собери 5 новых полезных английских слов и фраз для карточек.' }] }],
+    contents: [{ role: 'user', parts: [{ text: `Собери 6 абсолютно новых английских слов и фраз по темам: ${freshThemes}.` }] }],
     jsonMode: true,
-    temperature: 0.75,
+    temperature: 0.88,
     tier: 'fast'
   });
-  return res.json?.items || [];
+  const raw = res.json?.items || [];
+  const filtered = dedupeVocabItems(raw, used.set, 5);
+  return filtered.length > 0 ? filtered : raw.slice(0, 5);
 }
 
 // 10 фраз входной диагностики по ключевым блокам Красного Мёрфи
