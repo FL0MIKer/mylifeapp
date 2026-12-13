@@ -2000,11 +2000,16 @@ export function bindEvents() {
           state.pendingChatMsg = null;
 
           // Clear busy BEFORE first state commit so .typing vanishes cleanly in a single render with aiMsg (zero jitter!)
-          // Never count a goalHit if the learner made a grammar error on THIS unit's own rule
-          const isUnitGrammarError = Boolean(res.correction && Number(res.correction.relatedUnit) === uid);
-          const validGoalHit = Boolean(res.goalHit) && !isUnitGrammarError;
-          const nextGoal = (prog.goalCount || 0) + (validGoalHit ? 1 : 0);
-          if (validGoalHit) goalJustHit = true;
+          // Count goal hits honestly: only block when THIS unit's own grammar rule was broken (not unrelated prepositions/articles)
+          const ruleBroken = res.unitRuleError === true || res.unitRuleError === 'true';
+          const parsedHits = Number(res.goalHits);
+          const hasGoalHitBool = res.goalHit === true || res.goalHit === 'true';
+          const rawHits = Number.isFinite(parsedHits) && parsedHits > 0
+            ? Math.min(2, Math.floor(parsedHits))
+            : (hasGoalHitBool ? 1 : 0);
+          const addedHits = ruleBroken ? 0 : rawHits;
+          const nextGoal = (prog.goalCount || 0) + addedHits;
+          if (addedHits > 0) goalJustHit = true;
           state.busy = false;
           await saveUnitProgress(uid, {
             dialogueMessages: [...prevMsgs, userMsg, aiMsg],

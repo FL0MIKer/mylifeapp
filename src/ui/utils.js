@@ -74,12 +74,10 @@ export function speakEnglish(text) {
   }
 }
 
-export function renderFixChip(msgId, correction, expanded, savedItem = null) {
+export function renderFixChip(msgId, correction, expanded) {
   if (!correction) return '';
   const label = correction.errorTag || 'Поправить 1 момент';
   const better = (correction.better || '').trim();
-  const saved = typeof savedItem === 'object' ? savedItem : null;
-  const practiced = Boolean(saved && (saved.userSentence || (saved.box || 0) >= 1));
   return `
     <button class="fix-toggle" data-action="toggle-fix" data-id="${esc(msgId)}">
       <span class="dot dot-warn"></span>
@@ -94,26 +92,6 @@ export function renderFixChip(msgId, correction, expanded, savedItem = null) {
           ${better ? `<button class="btn-icon" style="width:26px;height:26px;flex-shrink:0;" data-action="speak-text" data-text="${esc(better)}" aria-label="Озвучить">${ICONS.volume}</button>` : ''}
         </div>
         ${correction.explanationRu ? `<div class="muted" style="margin-top:4px; font-size:12px;">${esc(correction.explanationRu)}</div>` : ''}
-        ${better ? `
-          <div style="margin-top:8px;">
-            ${saved ? `
-              <button class="ice-pill badge" style="padding:4px 10px; font-size:11px;"
-                data-action="practice-vocab"
-                data-id="${esc(saved.id)}">
-                ${practiced ? `${ICONS.check}<span>В словаре</span>` : `${ICONS.pen}<span>Написать</span>`}
-              </button>
-            ` : `
-              <button class="glass-pill badge" style="padding:4px 10px; font-size:11px;"
-                data-action="learn-vocab"
-                data-en="${esc(better)}"
-                data-ru="${esc(correction.errorTag || 'Исправленная фраза')}"
-                data-example="${esc(better)}"
-                data-unit="${esc(correction.relatedUnit || '')}">
-                ${ICONS.plus}<span>Учить</span>
-              </button>
-            `}
-          </div>
-        ` : ''}
       </div>
     ` : ''}
   `;

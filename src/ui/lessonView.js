@@ -329,7 +329,7 @@ export function renderLessonView(opts = {}) {
             return `
               <div class="msg-wrap user${isNew ? ' msg-new-user' : ''}">
                 <div class="bubble bubble-user">${esc(m.text)}</div>
-                ${renderFixChip(m.id, m.correction, expanded, getVocabByEn(m.correction?.better))}
+                ${renderFixChip(m.id, m.correction, expanded)}
               </div>
             `;
           }).join('')}
