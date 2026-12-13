@@ -1,5 +1,5 @@
 import { callGemini } from './gemini.js';
-import { state } from '../state/store.js';
+import { state, isVocabSimilar } from '../state/store.js';
 import { UNIT_VOCAB } from '../data/unitVocab.js';
 
 const VOCAB_THEMES = [
@@ -33,53 +33,49 @@ function pickFreshThemes(seed = 0) {
 }
 
 function collectUsedVocab(extraItems = []) {
-  const seen = new Set();
   const ordered = [];
   const push = (raw) => {
     const clean = String(raw || '').trim();
     if (!clean) return;
-    const norm = clean.toLowerCase();
-    if (seen.has(norm)) return;
-    seen.add(norm);
+    if (ordered.some((existing) => isVocabSimilar(existing, clean))) return;
     ordered.push(clean);
   };
 
-  // 1. Explicit extras (e.g., previous unit vocab on refresh)
+  // 1. Explicit extras (e.g., previous unit vocab on refresh/replace)
   for (const item of extraItems || []) {
     push(typeof item === 'string' ? item : item?.en);
   }
-  // 2. All user's saved vocabulary cards
+  // 2. ALL user's saved vocabulary cards (highest priority in blacklist!)
   for (const v of state.vocab || []) {
     push(v?.en);
   }
-  // 3. Vocab already generated in any unit
+  // 3. Vocab already generated or customized in ANY unit
   for (const prog of Object.values(state.unitProgress || {})) {
+    for (const v of prog?.customVocab || []) {
+      push(v?.en);
+    }
     for (const v of prog?.generatedContent?.vocab || []) {
       push(v?.en);
     }
   }
-  // 4. Curated vocab from units the learner has already touched/opened
-  for (const [uid, prog] of Object.entries(state.unitProgress || {})) {
-    if (prog && prog.status !== 'new') {
-      for (const v of UNIT_VOCAB[Number(uid)] || []) {
-        push(v?.en);
-      }
+  // 4. ALL 23 curated units so generated units NEVER collide with untouched curated units later
+  for (const list of Object.values(UNIT_VOCAB)) {
+    for (const v of list || []) {
+      push(v?.en);
     }
   }
 
-  return { set: seen, list: ordered };
+  return { list: ordered };
 }
 
-function dedupeVocabItems(items, usedSet, limit = 5) {
-  const localSeen = new Set();
+function dedupeVocabItems(items, usedList, limit = 5) {
   const out = [];
   for (const item of items || []) {
     const en = String(item?.en || '').trim();
     const ru = String(item?.ru || '').trim();
     if (!en || !ru) continue;
-    const norm = en.toLowerCase();
-    if (usedSet.has(norm) || localSeen.has(norm)) continue;
-    localSeen.add(norm);
+    if (usedList.some((u) => isVocabSimilar(en, u))) continue;
+    if (out.some((u) => isVocabSimilar(en, u.en))) continue;
     out.push({ en, ru, example: String(item?.example || '').trim() });
     if (out.length >= limit) break;
   }
@@ -325,11 +321,55 @@ ${profileContext()}
   return res.text;
 }
 
+// Генерация гарантированно новых слов и фраз (A2+–B1) строго под грамматику конкретного юнита
+export async function generateFreshUnitVocab(unitMeta, { count = 5, excludeItems = [], formula = '' } = {}) {
+  const used = collectUsedVocab(excludeItems);
+  const need = Math.max(1, Number(count || 5));
+  let collected = [];
+
+  for (let attempt = 0; attempt < 2 && collected.length < need; attempt++) {
+    const remaining = need - collected.length;
+    const askCount = Math.min(10, remaining + 4);
+    const bannedAll = [...collected.map((x) => x.en), ...used.list];
+    const bannedStr = bannedAll.slice(0, 260).join(', ');
+    const freshThemes = pickFreshThemes((unitMeta?.id || 1) * 11 + Date.now() + attempt * 7);
+
+    const systemInstruction = `Ты преподаватель живого современного английского. Подбери ${askCount} СОВЕРШЕННО НОВЫХ полезных единиц уровня A2+ / B1 специально для практики грамматики Unit ${unitMeta?.id || ''} (${unitMeta?.title || ''} — ${unitMeta?.ru || ''})${formula ? `, формула: ${formula}` : ''}.
+- Примерно половина — сильные ОТДЕЛЬНЫЕ СЛОВА (глаголы, прилагательные, наречия или существительные), половина — живые разговорные ФРАЗЫ / фразовые глаголы.
+- Слова должны ЕСТЕСТВЕННО сочетаться с грамматикой Unit ${unitMeta?.id || ''} (чтобы ученику было удобно сразу составить с ними предложение по этому правилу).
+- Темы на этот раз: ${freshThemes} (повседневная жизнь, НЕ повторяй универ и зал).
+- СТРОГО ЗАПРЕЩЕНО повторять, перефразировать или давать варианты ЛЮБОГО слова из чёрного списка: ${bannedStr || 'пока пусто'}.
+Верни строго JSON:
+{
+  "items": [
+    {
+      "en": "новое слово или короткая фраза (1–4 слова)",
+      "ru": "краткий точный перевод на русском",
+      "example": "1 живое предложение на английском, где использовано и это слово, и правило Unit ${unitMeta?.id || ''}"
+    }
+  ]
+}`;
+
+    const res = await callGemini({
+      systemInstruction,
+      contents: [{ role: 'user', parts: [{ text: `Дай ${askCount} абсолютно новых слов и фраз под правило Unit ${unitMeta?.id || ''} (${unitMeta?.title || ''}) по темам: ${freshThemes}.` }] }],
+      jsonMode: true,
+      temperature: attempt === 0 ? 0.85 : 0.95,
+      tier: 'fast'
+    });
+
+    const fresh = dedupeVocabItems(res.json?.items || [], bannedAll, remaining);
+    collected = [...collected, ...fresh];
+  }
+
+  return collected.slice(0, need);
+}
+
 // Генерация или пересборка юнита из 115 тем Красного Мёрфи с учётом свежих ошибок (кэшируется в IndexedDB)
 export async function generateUnitOnDemand(unitMeta, { refresh = false, previousContent = null } = {}) {
-  const used = collectUsedVocab([...(previousContent?.vocab || []), ...(UNIT_VOCAB[unitMeta.id] || [])]);
-  const bannedStr = used.list.slice(0, 160).join(', ');
-  const freshThemes = pickFreshThemes(unitMeta.id * 7 + (refresh ? 13 : 0));
+  const used = collectUsedVocab([...(previousContent?.vocab || [])]);
+  const bannedStr = used.list.slice(0, 260).join(', ');
+  const freshThemes = pickFreshThemes(unitMeta.id * 7 + (refresh ? 13 : 0) + Date.now() % 19);
 
   const prevHints = refresh && previousContent
     ? `\nВАЖНО (ОБНОВЛЕНИЕ ЮНИТА): Ученик обновляет этот юнит под новые ошибки! НЕ повторяй прошлую фразу проверки ("${previousContent.checkPromptRu || ''}"), прошлые фразы прогрева (${JSON.stringify(previousContent.warmups || [])}) и прошлый сценарий ("${previousContent.dialogue?.scenario || ''}"). Придумай 100% свежие живые ситуации, встроенно отрабатывая его актуальные частые ошибки из профиля!`
@@ -338,7 +378,7 @@ export async function generateUnitOnDemand(unitMeta, { refresh = false, previous
   const systemInstruction = `Ты методист английского языка. Создай компактный, качественный урок по теме Unit ${unitMeta.id} Красного Мёрфи (${unitMeta.title} — ${unitMeta.ru}) с учётом профиля и реальных ошибок ученика.
 ${profileContext({ includeActiveVocab: false })}${prevHints}
 Без копирования текстов учебника — только оригинальные современные жизненные примеры (фокус тем для этого урока: ${freshThemes}). Без воды и без кринжа.
-${bannedStr ? `СТРОГИЙ ЧЁРНЫЙ СПИСОК ДЛЯ VOCAB (НЕЛЬЗЯ повторять НИ ОДНО из этих уже изученных/использованных слов и фраз): ${bannedStr}.` : ''}
+${bannedStr ? `СТРОГИЙ ЧЁРНЫЙ СПИСОК ДЛЯ VOCAB (НЕЛЬЗЯ повторять или варьировать НИ ОДНО из этих уже использованных слов и фраз): ${bannedStr}.` : ''}
 Верни строго JSON:
 {
   "checkPromptRu": "1 естественная русская фраза для проверки до правила",
@@ -352,9 +392,9 @@ ${bannedStr ? `СТРОГИЙ ЧЁРНЫЙ СПИСОК ДЛЯ VOCAB (НЕЛЬЗ
   "points": ["короткий нюанс 1", "короткий нюанс 2"],
   "vocab": [
     {
-      "en": "СОВЕРШЕННО НОВОЕ полезное отдельное слово ИЛИ живая связка/фразовый глагол (A2+–B1), которого НЕТ в чёрном списке",
+      "en": "СОВЕРШЕННО НОВОЕ полезное отдельное слово ИЛИ живая связка/фразовый глагол (A2+–B1), которого НЕТ в чёрном списке и с которым удобно составить предложение по правилу этого юнита",
       "ru": "краткий естественный перевод на русском",
-      "example": "1 живое предложение-пример на английском с темой этого юнита"
+      "example": "1 живое предложение-пример на английском с этим словом и правилом Unit ${unitMeta.id}"
     }
   ],
   "warmups": ["русская фраза 1", "русская фраза 2", "русская фраза 3"],
@@ -366,19 +406,31 @@ ${bannedStr ? `СТРОГИЙ ЧЁРНЫЙ СПИСОК ДЛЯ VOCAB (НЕЛЬЗ
     "targetCount": 3
   }
 }
-В массиве vocab дай ровно 6 СВЕЖИХ неповторяющихся пунктов (по темам: ${freshThemes}): 3 полезных отдельных слова (глагол, прилагательное, наречие или существительное A2+–B1) и 3 живые фразы/связки.`;
+В массиве vocab дай ровно 8 СВЕЖИХ неповторяющихся пунктов (по темам: ${freshThemes}), органично подходящих к правилу Unit ${unitMeta.id}: 4 полезных отдельных слова (A2+–B1) и 4 живые фразы/связки.`;
 
   const res = await callGemini({
     systemInstruction,
-    contents: [{ role: 'user', parts: [{ text: `${refresh ? 'Обнови заново' : 'Сгенерируй'} Unit ${unitMeta.id}: ${unitMeta.title} (${unitMeta.ru}). Все слова в vocab должны быть 100% новыми.` }] }],
+    contents: [{ role: 'user', parts: [{ text: `${refresh ? 'Обнови заново' : 'Сгенерируй'} Unit ${unitMeta.id}: ${unitMeta.title} (${unitMeta.ru}). Все 8 слов в vocab должны быть 100% новыми и подходить к правилу этого юнита.` }] }],
     jsonMode: true,
-    temperature: refresh ? 0.82 : 0.72,
+    temperature: refresh ? 0.85 : 0.78,
     tier: 'fast'
   });
   const data = res.json;
-  if (data && Array.isArray(data.vocab)) {
-    const uniqueVocab = dedupeVocabItems(data.vocab, used.set, 5);
-    data.vocab = uniqueVocab.length > 0 ? uniqueVocab : data.vocab.slice(0, 5);
+  if (data) {
+    let uniqueVocab = dedupeVocabItems(data.vocab || [], used.list, 5);
+    if (uniqueVocab.length < 5) {
+      try {
+        const extra = await generateFreshUnitVocab(unitMeta, {
+          count: 5 - uniqueVocab.length,
+          excludeItems: [...(previousContent?.vocab || []), ...uniqueVocab],
+          formula: data.formula || ''
+        });
+        uniqueVocab = [...uniqueVocab, ...extra].slice(0, 5);
+      } catch {
+        // Keep whatever unique items we already got
+      }
+    }
+    data.vocab = uniqueVocab;
   }
   return data;
 }
@@ -386,17 +438,17 @@ ${bannedStr ? `СТРОГИЙ ЧЁРНЫЙ СПИСОК ДЛЯ VOCAB (НЕЛЬЗ
 // Быстрая генерация подборки из 5 новых слов и живых фраз (A2+–B1) для словаря и карточек
 export async function generateVocabPack(existingEnList = []) {
   const used = collectUsedVocab(existingEnList);
-  const skip = used.list.slice(0, 160).join(', ');
+  const skip = used.list.slice(0, 260).join(', ');
   const freshThemes = pickFreshThemes(Date.now());
 
-  const systemInstruction = `Ты преподаватель живого современного английского. Подбери 6 СОВЕРШЕННО НОВЫХ полезных единиц уровня A2+ / B1 для расширения активного словаря ученика (темы на этот раз: ${freshThemes}):
-- 3 сильных ОТДЕЛЬНЫХ СЛОВА (живые глаголы, прилагательные, наречия или существительные);
-- 3 живые разговорные ФРАЗЫ / фразовых глагола / устойчивых связки.
+  const systemInstruction = `Ты преподаватель живого современного английского. Подбери 8 СОВЕРШЕННО НОВЫХ полезных единиц уровня A2+ / B1 для расширения активного словаря ученика (темы на этот раз: ${freshThemes}):
+- 4 сильных ОТДЕЛЬНЫХ СЛОВА (живые глаголы, прилагательные, наречия или существительные);
+- 4 живые разговорные ФРАЗЫ / фразовых глагола / устойчивых связки.
 ${profileContext({ includeActiveVocab: false })}
 Правила:
 - Выбирай лексику именно из тем "${freshThemes}" (разнообразная повседневная жизнь — НЕ универ и зал!).
 - Учитывай частые лексические пробелы ученика (предлоги, глаголы движения, устойчивые коллокации).
-- СТРОГО ЗАПРЕЩЕНО повторять или давать синонимичные дубли этих уже сохранённых/виденных слов и фраз: ${skip || 'пока пусто'}.
+- СТРОГО ЗАПРЕЩЕНО повторять или давать варианты/синонимы этих уже сохранённых/виденных слов и фраз: ${skip || 'пока пусто'}.
 Верни строго JSON:
 {
   "items": [
@@ -410,14 +462,13 @@ ${profileContext({ includeActiveVocab: false })}
 
   const res = await callGemini({
     systemInstruction,
-    contents: [{ role: 'user', parts: [{ text: `Собери 6 абсолютно новых английских слов и фраз по темам: ${freshThemes}.` }] }],
+    contents: [{ role: 'user', parts: [{ text: `Собери 8 абсолютно новых английских слов и фраз по темам: ${freshThemes}.` }] }],
     jsonMode: true,
-    temperature: 0.88,
+    temperature: 0.9,
     tier: 'fast'
   });
   const raw = res.json?.items || [];
-  const filtered = dedupeVocabItems(raw, used.set, 5);
-  return filtered.length > 0 ? filtered : raw.slice(0, 5);
+  return dedupeVocabItems(raw, used.list, 5);
 }
 
 // 10 фраз входной диагностики по ключевым блокам Красного Мёрфи
@@ -520,18 +571,23 @@ ${profileContext()}
   return res.json;
 }
 
-export async function evaluateVocabSentence(item, userSentence) {
-  const systemInstruction = `Ты преподаватель английского. Ученик изучает слово/фразу "${item.en}" (перевод: "${item.ru}") и написал своё предложение на английском, чтобы закрепить её в речи.
+export async function evaluateVocabSentence(item, userSentence, unitRule = null) {
+  const ruleBlock = unitRule
+    ? `\n2. Применил ли ученик в этом предложении правило Unit ${unitRule.id} (${unitRule.title}${unitRule.ru ? ` — ${unitRule.ru}` : ''}${unitRule.formula ? `; формула: ${unitRule.formula}` : ''})? Если ученик написал предложение вообще в другой грамматической конструкции и не применил правило юнита — "usedRule": false, "passed": false, и в "better" покажи естественный вариант его же мысли именно по правилу Unit ${unitRule.id}.`
+    : '';
+
+  const systemInstruction = `Ты преподаватель английского. Ученик изучает слово/фразу "${item.en}" (перевод: "${item.ru}") и сам составил с ней предложение на английском.${unitRule ? ` Это слово из Unit ${unitRule.id} (${unitRule.title}), поэтому нужно одновременно отработать и это слово, и правило юнита.` : ''}
 ${profileContext({ includeActiveVocab: false })}
 Проверь честно:
-1. Употребил ли ученик именно целевое слово или фразу "${item.en}"? Допускаются любые верные грамматические формы (прошедшее время, -s/-ed/-ing, замена someone/something/one's на конкретное слово, например "made up my mind" для "make up one's mind"). Если целевого слова/фразы нет в предложении или оно написано по-русски — "usedTarget": false, "passed": false.
-2. Естественно ли оно употреблено по смыслу и грамматике? Если смысл неверный, слово употреблено не в том контексте или грубая ошибка в конструкции/предлоге — "passed": false. Если целевое слово употреблено верно и фраза понятна (мелкие шероховатости вроде артикля или запятой просто мягко поправь в better) — "passed": true.
+1. Употребил ли ученик именно целевое слово или фразу "${item.en}"? Допускаются любые верные грамматические формы (прошедшее время, -s/-ed/-ing, замена someone/something/one's на конкретное слово, например "made up my mind" для "make up one's mind"). Если целевого слова/фразы нет в предложении или оно написано по-русски — "usedTarget": false, "passed": false.${ruleBlock}
+${unitRule ? '3' : '2'}. Естественно ли оно употреблено по смыслу и грамматике? Если смысл неверный или грубая ошибка в конструкции/предлоге — "passed": false. Если целевое слово${unitRule ? ' и правило юнита' : ''} применены верно и фраза понятна (мелкие шероховатости вроде артикля или запятой мягко поправь в better) — "passed": true.
 
 Верни строго JSON:
 {
   "usedTarget": true/false,
+  "usedRule": true/false,
   "passed": true/false,
-  "better": "естественный английский вариант предложения ученика (или короткий пример с этим словом, если ученик его не использовал)",
+  "better": "естественный английский вариант предложения ученика${unitRule ? ` по правилу Unit ${unitRule.id}` : ''} (или короткий пример с этим словом, если оно не использовано)",
   "feedbackRu": "1–2 коротких ясных предложения на русском: что хорошо и что поправить"
 }`;
 
@@ -539,7 +595,9 @@ ${profileContext({ includeActiveVocab: false })}
     systemInstruction,
     contents: [{
       role: 'user',
-      parts: [{ text: `Целевое слово/фраза: "${item.en}" (${item.ru})\nПредложение ученика: "${userSentence}"` }]
+      parts: [{
+        text: `Целевое слово/фраза: "${item.en}" (${item.ru})${unitRule ? `\nПравило юнита: Unit ${unitRule.id} · ${unitRule.title}${unitRule.formula ? ` (${unitRule.formula})` : ''}` : ''}\nПредложение ученика: "${userSentence}"`
+      }]
     }],
     jsonMode: true,
     temperature: 0.25,
@@ -547,9 +605,11 @@ ${profileContext({ includeActiveVocab: false })}
   });
   const data = res.json || {};
   const usedTarget = Boolean(data.usedTarget);
+  const usedRule = unitRule ? (data.usedRule !== false) : true;
   return {
     usedTarget,
-    passed: Boolean(data.passed) && usedTarget,
+    usedRule,
+    passed: Boolean(data.passed) && usedTarget && usedRule,
     better: String(data.better || '').trim(),
     feedbackRu: String(data.feedbackRu || '').trim()
   };

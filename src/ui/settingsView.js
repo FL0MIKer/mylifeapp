@@ -1,4 +1,4 @@
-import { state } from '../state/store.js';
+import { state, APP_VERSION } from '../state/store.js';
 import { esc } from './utils.js';
 import { ICONS } from './icons.js';
 
@@ -115,6 +115,8 @@ export function renderSettingsView(opts = {}) {
           </label>
         </div>
       </section>
+
+      <div class="dim tabular" style="text-align:center; font-size:11px; padding-top:4px;">Prism · ${esc(APP_VERSION)}</div>
     </main>
   `;
 }

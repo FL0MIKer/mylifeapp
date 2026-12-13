@@ -17,6 +17,7 @@ export const DEFAULT_MODELS = [
 ];
 
 export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
+export const APP_VERSION = 'v34';
 
 export function normalizeLevelCode(val, fallback = 'A2−') {
   const s = String(val || '').trim();
@@ -96,6 +97,7 @@ export const state = {
   askHistory: [],
   askBusy: false,
   busy: false,
+  vocabRefreshingUnit: null,
   pendingChatMsg: null, // { key, id, role: 'user', text } shown optimistically while AI replies
   toast: null,
   expandedFixes: {},
@@ -435,7 +437,41 @@ export function getUnitContent(unitId) {
   return null;
 }
 
+export function normalizeVocabCore(en) {
+  return String(en || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[’']/g, "'")
+    .replace(/\b(someone|something|somebody|one's|sb|sth)\b/g, ' ')
+    .replace(/^(to|be|a|an|the)\s+/g, '')
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function isVocabSimilar(a, b) {
+  const na = String(a || '').trim().toLowerCase();
+  const nb = String(b || '').trim().toLowerCase();
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const ca = normalizeVocabCore(na);
+  const cb = normalizeVocabCore(nb);
+  if (!ca || !cb) return false;
+  if (ca === cb) return true;
+  // Catch phrasal variants like "run out of" vs "run out of time" or "in a rush" vs "be in a rush"
+  const shorter = ca.length <= cb.length ? ca : cb;
+  const longer = ca.length <= cb.length ? cb : ca;
+  if (shorter.length >= 4 && (longer.startsWith(`${shorter} `) || longer.endsWith(` ${shorter}`))) {
+    return true;
+  }
+  return false;
+}
+
 export function getUnitVocab(unitId) {
+  const prog = getUnitProgress(unitId);
+  if (Array.isArray(prog?.customVocab) && prog.customVocab.length > 0) {
+    return prog.customVocab;
+  }
   const content = getUnitContent(unitId);
   if (Array.isArray(content?.vocab) && content.vocab.length > 0) {
     return content.vocab;
@@ -443,13 +479,29 @@ export function getUnitVocab(unitId) {
   return UNIT_VOCAB[unitId] || [];
 }
 
+export function getUnitVocabCollisions(unitId) {
+  const uid = Number(unitId);
+  const list = getUnitVocab(uid);
+  const otherSaved = (state.vocab || []).filter((v) => Number(v.unitId || 0) !== uid);
+  if (!otherSaved.length) return [];
+  const hits = [];
+  list.forEach((item, idx) => {
+    if (otherSaved.some((s) => isVocabSimilar(item?.en, s?.en))) {
+      hits.push({ idx, item });
+    }
+  });
+  return hits;
+}
+
 // Vocabulary & Spaced Repetition Flashcards
 const VOCAB_INTERVALS_DAYS = [0, 1, 3, 7, 14, 30];
 
 export function getVocabByEn(en) {
-  const norm = String(en || '').trim().toLowerCase();
-  if (!norm) return null;
-  return (state.vocab || []).find((v) => String(v.en || '').trim().toLowerCase() === norm) || null;
+  const clean = String(en || '').trim();
+  if (!clean) return null;
+  const exact = (state.vocab || []).find((v) => String(v.en || '').trim().toLowerCase() === clean.toLowerCase());
+  if (exact) return exact;
+  return (state.vocab || []).find((v) => isVocabSimilar(v.en, clean)) || null;
 }
 
 export function hasVocabEn(en) {

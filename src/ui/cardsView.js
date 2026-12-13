@@ -1,4 +1,5 @@
-import { state } from '../state/store.js';
+import { state, getUnitContent } from '../state/store.js';
+import { getUnitMeta } from '../data/murphyRed.js';
 import { esc, headerAskBtnHtml } from './utils.js';
 import { ICONS } from './icons.js';
 
@@ -98,6 +99,8 @@ export function renderCardsView(opts = {}) {
     const fb = sess.feedback || null;
     const passed = Boolean(fb?.passed);
     const draftKey = `card-write-${item.id}-${sess.attempt || 0}`;
+    const unitMeta = item.unitId ? getUnitMeta(item.unitId) : null;
+    const unitContent = item.unitId ? getUnitContent(item.unitId) : null;
     return `
       ${headerHtml}
       <main class="screen${mainAnimCls}" style="padding-top:14px;">
@@ -129,6 +132,16 @@ export function renderCardsView(opts = {}) {
             ` : ''}
           </div>
 
+          ${unitMeta ? `
+            <div class="vocab-rule-strip">
+              <div class="row gap-2" style="flex-wrap:wrap;">
+                <span class="ice" style="font-weight:600;">Правило · Unit ${unitMeta.id}</span>
+                <span class="muted">${esc(unitMeta.title)}</span>
+              </div>
+              ${unitContent?.formula ? `<div class="mono dim" style="font-size:11.5px;">${esc(unitContent.formula)}</div>` : ''}
+            </div>
+          ` : ''}
+
           <form id="cardSentenceForm" class="col gap-2">
             <textarea
               id="cardSentenceInput"
@@ -137,7 +150,7 @@ export function renderCardsView(opts = {}) {
               enterkeyhint="enter"
               name="sentence"
               data-draft-key="${esc(draftKey)}"
-              placeholder="Твоё предложение"
+              placeholder="${unitMeta ? 'Составь предложение по правилу юнита' : 'Составь своё предложение'}"
               ${state.busy || passed ? 'disabled' : ''}
             >${esc(sess.answer || '')}</textarea>
             ${!passed ? `

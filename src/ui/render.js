@@ -16,6 +16,7 @@ import {
   getUnitProgress,
   getUnitContent,
   getUnitVocab,
+  getUnitVocabCollisions,
   saveUnitProgress,
   addVocabItem,
   addVocabBatch,
@@ -46,6 +47,7 @@ import {
   summarizeUnitDialogue,
   askQuickQuestion,
   generateUnitOnDemand,
+  generateFreshUnitVocab,
   generateVocabPack,
   DIAGNOSTIC_PROMPTS,
   evaluateDiagnosticBatch,
@@ -68,6 +70,7 @@ import { ICONS } from './icons.js';
 let addVocabModalOpen = false;
 let practiceVocab = null; // { id, answer, feedback, showExample } when open
 let refreshUnitModalOpen = false;
+const autoDedupedUnits = new Set();
 let chatDrafts = {}; // key -> unsent draft text
 let wasAskOpen = false;
 let wasScheduleOpen = false;
@@ -402,6 +405,63 @@ function renderAddVocabModal(skipAnim = false) {
   `;
 }
 
+function getVocabUnitRule(item) {
+  const uid = item?.unitId || (state.view === 'lesson' ? state.activeLessonId : null);
+  if (!uid) return null;
+  const meta = getUnitMeta(uid);
+  if (!meta) return null;
+  const content = getUnitContent(uid);
+  return {
+    id: meta.id,
+    title: meta.title,
+    ru: meta.ru || '',
+    formula: content?.formula || ''
+  };
+}
+
+async function ensureFreshUnitVocab(uid) {
+  const unitId = Number(uid);
+  if (!unitId || autoDedupedUnits.has(unitId) || state.vocabRefreshingUnit === unitId) return;
+  const hasKey = (state.meta.apiKeys || []).some((k) => (k || '').trim().length > 0);
+  if (!hasKey) return;
+  const collisions = getUnitVocabCollisions(unitId);
+  if (!collisions.length) return;
+
+  autoDedupedUnits.add(unitId);
+  const meta = getUnitMeta(unitId);
+  const content = getUnitContent(unitId);
+  if (!meta || !content) return;
+
+  state.vocabRefreshingUnit = unitId;
+  notify();
+  try {
+    const current = [...getUnitVocab(unitId)];
+    const replacements = await generateFreshUnitVocab(meta, {
+      count: collisions.length,
+      excludeItems: current,
+      formula: content.formula || ''
+    });
+    if (replacements.length > 0) {
+      let repIdx = 0;
+      const merged = current.map((item, i) => {
+        const isHit = collisions.some((c) => c.idx === i);
+        if (isHit && repIdx < replacements.length) {
+          return replacements[repIdx++];
+        }
+        return item;
+      });
+      await saveUnitProgress(unitId, { customVocab: merged });
+    }
+  } catch {
+    // Silent fallback when offline or rate-limited
+  } finally {
+    if (state.vocabRefreshingUnit === unitId) {
+      state.vocabRefreshingUnit = null;
+      notify();
+    }
+  }
+}
+
 function renderPracticeVocabModal(skipAnim = false) {
   if (!practiceVocab) return '';
   const item = (state.vocab || []).find((v) => v.id === practiceVocab.id);
@@ -410,13 +470,14 @@ function renderPracticeVocabModal(skipAnim = false) {
   const fb = practiceVocab.feedback || null;
   const passed = Boolean(fb?.passed);
   const draftKey = `vocab-practice-${item.id}`;
+  const unitRule = getVocabUnitRule(item);
   return `
     <div class="sheet-backdrop${animCls}" data-action="close-practice-vocab">
       <div class="glass-sheet${animCls}">
         <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
         <div class="col gap-3">
           <div class="row-between">
-            <span class="kicker ice">Напиши предложение</span>
+            <span class="kicker ice">Составь предложение</span>
             ${item.example ? `
               <button type="button" class="muted" style="font-size:11.5px;" data-action="toggle-practice-example">
                 ${practiceVocab.showExample ? 'Скрыть пример' : 'Пример'}
@@ -440,6 +501,16 @@ function renderPracticeVocabModal(skipAnim = false) {
             ` : ''}
           </div>
 
+          ${unitRule ? `
+            <div class="vocab-rule-strip">
+              <div class="row gap-2" style="flex-wrap:wrap;">
+                <span class="ice" style="font-weight:600;">Правило · Unit ${unitRule.id}</span>
+                <span class="muted">${esc(unitRule.title)}</span>
+              </div>
+              ${unitRule.formula ? `<div class="mono dim" style="font-size:11.5px;">${esc(unitRule.formula)}</div>` : ''}
+            </div>
+          ` : ''}
+
           <form id="practiceVocabForm" class="col gap-2">
             <textarea
               id="practiceVocabInput"
@@ -448,7 +519,7 @@ function renderPracticeVocabModal(skipAnim = false) {
               enterkeyhint="enter"
               name="sentence"
               data-draft-key="${esc(draftKey)}"
-              placeholder="Твоё предложение"
+              placeholder="${unitRule ? 'Составь предложение по правилу юнита' : 'Составь своё предложение'}"
               ${state.busy || passed ? 'disabled' : ''}
             >${esc(practiceVocab.answer || '')}</textarea>
             ${!passed ? `
@@ -938,6 +1009,7 @@ export function bindEvents() {
           await saveUnitProgress(uid, { status: 'in_progress', step: 1 });
         }
         navigate('lesson', { unitId: uid });
+        ensureFreshUnitVocab(uid);
         return;
       }
 
@@ -955,6 +1027,38 @@ export function bindEvents() {
         }
         await saveUnitProgress(uid, patch);
         window.scrollTo({ top: 0, behavior: 'instant' });
+        if (s === 2) ensureFreshUnitVocab(uid);
+        return;
+      }
+
+      if (action === 'refresh-unit-vocab') {
+        const uid = Number(el.dataset.unit || state.activeLessonId);
+        if (!uid || state.vocabRefreshingUnit === uid || state.busy) return;
+        const meta = getUnitMeta(uid);
+        const content = getUnitContent(uid);
+        if (!meta) return;
+        state.vocabRefreshingUnit = uid;
+        notify();
+        try {
+          const prev = getUnitVocab(uid);
+          const fresh = await generateFreshUnitVocab(meta, {
+            count: 5,
+            excludeItems: prev,
+            formula: content?.formula || ''
+          });
+          if (fresh.length > 0) {
+            autoDedupedUnits.add(uid);
+            await saveUnitProgress(uid, { customVocab: fresh });
+            showToast(`Подобрано новых слов: ${fresh.length}`);
+          } else {
+            showToast('Не удалось подобрать новые слова', 'warn');
+          }
+        } finally {
+          if (state.vocabRefreshingUnit === uid) {
+            state.vocabRefreshingUnit = null;
+            notify();
+          }
+        }
         return;
       }
 
@@ -1119,6 +1223,7 @@ export function bindEvents() {
           state.stepTransition = 'next';
           await saveUnitProgress(uid, {
             generatedContent: generated,
+            customVocab: null,
             status: 'in_progress',
             step: 1,
             checkAnswer: '',
@@ -1737,7 +1842,8 @@ export function bindEvents() {
         state.busy = true;
         notify();
         try {
-          const fb = await evaluateVocabSentence(item, sentence);
+          const unitRule = getVocabUnitRule(item);
+          const fb = await evaluateVocabSentence(item, sentence, unitRule);
           if (!practiceVocab || practiceVocab.id !== item.id) return;
           practiceVocab.feedback = fb;
           state.busy = false;
@@ -1769,7 +1875,8 @@ export function bindEvents() {
         state.busy = true;
         notify();
         try {
-          const fb = await evaluateVocabSentence(item, sentence);
+          const unitRule = getVocabUnitRule(item);
+          const fb = await evaluateVocabSentence(item, sentence, unitRule);
           if (state.cardSession !== sess || sess.queue?.[0] !== curId) return;
           sess.feedback = fb;
           state.busy = false;

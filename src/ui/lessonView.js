@@ -151,14 +151,14 @@ export function renderLessonView(opts = {}) {
         ${(() => {
           const vocabList = getUnitVocab(unitId);
           if (!vocabList.length) return '';
-          const unsavedCount = vocabList.filter((v) => !getVocabByEn(v.en)).length;
+          const refreshingVocab = state.vocabRefreshingUnit === unitId;
           return `
             <section class="glass card-pad col gap-2">
               <div class="row-between" style="margin-bottom:4px;">
                 <span class="kicker ice">Слова и фразы · ${vocabList.length}</span>
-                ${unsavedCount > 0 ? `
-                  <button class="ice" style="font-size:11.5px; font-weight:500;" data-action="save-unit-vocab-all" data-unit="${unitId}">Добавить все</button>
-                ` : `<span class="dim" style="font-size:11px;">Все в словаре</span>`}
+                <button class="ice" style="font-size:11.5px; font-weight:500;" data-action="refresh-unit-vocab" data-unit="${unitId}" ${refreshingVocab || state.busy ? 'disabled' : ''}>
+                  ${refreshingVocab ? 'Обновляю…' : 'Другие слова'}
+                </button>
               </div>
               <div class="col gap-2">
                 ${vocabList.map((v) => {
@@ -180,14 +180,14 @@ export function renderLessonView(opts = {}) {
                               data-ru="${esc(v.ru)}"
                               data-example="${esc(v.example || '')}"
                               data-unit="${unitId}">
-                              ${ICONS.plus}<span>Учить</span>
+                              ${ICONS.plus}<span>Изучать</span>
                             </button>
                           ` : practiced ? `
-                            <button class="ice-pill" style="width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;"
+                            <button class="ice-pill badge" style="padding:5px 9px; font-size:11.5px;"
                               data-action="practice-vocab"
                               data-id="${esc(saved.id)}"
-                              aria-label="Закрепить снова">
-                              ${ICONS.check}
+                              aria-label="Написать ещё предложение">
+                              ${ICONS.check}${ICONS.pen}
                             </button>
                           ` : `
                             <button class="ice-pill badge" style="padding:5px 10px; font-size:11.5px;"

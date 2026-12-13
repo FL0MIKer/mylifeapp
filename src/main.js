@@ -159,8 +159,26 @@ async function bootstrap() {
 
   // Register Service Worker with updateViaCache:'none' so background SW checks bypass GitHub Pages 10-min cache
   // while the app itself opens instantaneously from local Cache-First storage.
+  // Auto-reload cleanly when a newer version takes control so the user never stays stuck on an old cached UI.
   if ('serviceWorker' in navigator) {
     try {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloadedForUpdate = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloadedForUpdate) return;
+        const active = document.activeElement;
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+          active.addEventListener('blur', () => {
+            if (!reloadedForUpdate) {
+              reloadedForUpdate = true;
+              window.location.reload();
+            }
+          }, { once: true });
+          return;
+        }
+        reloadedForUpdate = true;
+        window.location.reload();
+      });
       const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
       reg.update().catch(() => {});
     } catch {
