@@ -74,10 +74,12 @@ export function speakEnglish(text) {
   }
 }
 
-export function renderFixChip(msgId, correction, expanded, savedInVocab = false) {
+export function renderFixChip(msgId, correction, expanded, savedItem = null) {
   if (!correction) return '';
   const label = correction.errorTag || 'Поправить 1 момент';
   const better = (correction.better || '').trim();
+  const saved = typeof savedItem === 'object' ? savedItem : null;
+  const practiced = Boolean(saved && (saved.userSentence || (saved.box || 0) >= 1));
   return `
     <button class="fix-toggle" data-action="toggle-fix" data-id="${esc(msgId)}">
       <span class="dot dot-warn"></span>
@@ -94,14 +96,22 @@ export function renderFixChip(msgId, correction, expanded, savedInVocab = false)
         ${correction.explanationRu ? `<div class="muted" style="margin-top:4px; font-size:12px;">${esc(correction.explanationRu)}</div>` : ''}
         ${better ? `
           <div style="margin-top:8px;">
-            <button class="${savedInVocab ? 'ice-pill' : 'glass-pill'} badge" style="padding:4px 10px; font-size:11px;"
-              data-action="save-vocab"
-              data-en="${esc(better)}"
-              data-ru="${esc(correction.errorTag || 'Исправленная фраза')}"
-              data-example="${esc(better)}"
-              data-unit="${esc(correction.relatedUnit || '')}">
-              ${savedInVocab ? `${ICONS.check}<span>В словаре</span>` : `${ICONS.plus}<span>В словарь</span>`}
-            </button>
+            ${saved ? `
+              <button class="ice-pill badge" style="padding:4px 10px; font-size:11px;"
+                data-action="practice-vocab"
+                data-id="${esc(saved.id)}">
+                ${practiced ? `${ICONS.check}<span>В словаре</span>` : `${ICONS.pen}<span>Написать</span>`}
+              </button>
+            ` : `
+              <button class="glass-pill badge" style="padding:4px 10px; font-size:11px;"
+                data-action="learn-vocab"
+                data-en="${esc(better)}"
+                data-ru="${esc(correction.errorTag || 'Исправленная фраза')}"
+                data-example="${esc(better)}"
+                data-unit="${esc(correction.relatedUnit || '')}">
+                ${ICONS.plus}<span>Учить</span>
+              </button>
+            `}
           </div>
         ` : ''}
       </div>

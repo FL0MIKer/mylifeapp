@@ -519,3 +519,38 @@ ${profileContext()}
   });
   return res.json;
 }
+
+export async function evaluateVocabSentence(item, userSentence) {
+  const systemInstruction = `Ты преподаватель английского. Ученик изучает слово/фразу "${item.en}" (перевод: "${item.ru}") и написал своё предложение на английском, чтобы закрепить её в речи.
+${profileContext({ includeActiveVocab: false })}
+Проверь честно:
+1. Употребил ли ученик именно целевое слово или фразу "${item.en}"? Допускаются любые верные грамматические формы (прошедшее время, -s/-ed/-ing, замена someone/something/one's на конкретное слово, например "made up my mind" для "make up one's mind"). Если целевого слова/фразы нет в предложении или оно написано по-русски — "usedTarget": false, "passed": false.
+2. Естественно ли оно употреблено по смыслу и грамматике? Если смысл неверный, слово употреблено не в том контексте или грубая ошибка в конструкции/предлоге — "passed": false. Если целевое слово употреблено верно и фраза понятна (мелкие шероховатости вроде артикля или запятой просто мягко поправь в better) — "passed": true.
+
+Верни строго JSON:
+{
+  "usedTarget": true/false,
+  "passed": true/false,
+  "better": "естественный английский вариант предложения ученика (или короткий пример с этим словом, если ученик его не использовал)",
+  "feedbackRu": "1–2 коротких ясных предложения на русском: что хорошо и что поправить"
+}`;
+
+  const res = await callGemini({
+    systemInstruction,
+    contents: [{
+      role: 'user',
+      parts: [{ text: `Целевое слово/фраза: "${item.en}" (${item.ru})\nПредложение ученика: "${userSentence}"` }]
+    }],
+    jsonMode: true,
+    temperature: 0.25,
+    tier: 'fast'
+  });
+  const data = res.json || {};
+  const usedTarget = Boolean(data.usedTarget);
+  return {
+    usedTarget,
+    passed: Boolean(data.passed) && usedTarget,
+    better: String(data.better || '').trim(),
+    feedbackRu: String(data.feedbackRu || '').trim()
+  };
+}

@@ -21,6 +21,7 @@ import {
   addVocabBatch,
   removeVocabItem,
   reviewVocabItem,
+  saveVocabPractice,
   getDueVocab,
   saveDiagnosticSession,
   saveDrillSession,
@@ -49,7 +50,8 @@ import {
   DIAGNOSTIC_PROMPTS,
   evaluateDiagnosticBatch,
   generateErrorDrillPrompts,
-  evaluateDrillAnswer
+  evaluateDrillAnswer,
+  evaluateVocabSentence
 } from '../services/prompts.js';
 import { buildProgressReport } from '../services/report.js';
 
@@ -64,16 +66,19 @@ import { esc, formatSimpleMd, speakEnglish } from './utils.js';
 import { ICONS } from './icons.js';
 
 let addVocabModalOpen = false;
+let practiceVocab = null; // { id, answer, feedback, showExample } when open
 let refreshUnitModalOpen = false;
 let chatDrafts = {}; // key -> unsent draft text
 let wasAskOpen = false;
 let wasScheduleOpen = false;
 let wasAddVocabOpen = false;
+let wasPracticeVocabOpen = false;
 let wasRefreshUnitOpen = false;
 let wasBusy = false;
 let goalJustHit = false;
 let lastRenderedView = null;
 let lastStudyTab = 'course';
+let lastCardMode = 'write';
 let lastScheduleWeek = null;
 let seenMsgIds = {}; // feedKey -> Set of ids
 let seenAskCount = 0;
@@ -156,6 +161,7 @@ function dismissActiveModal({ popHistory = true } = {}) {
   state.scheduleModalOpen = false;
   state.scheduleEditItem = null;
   addVocabModalOpen = false;
+  practiceVocab = null;
   refreshUnitModalOpen = false;
   if (popCount > 0) popHistorySilently(popCount);
   notify();
@@ -163,7 +169,7 @@ function dismissActiveModal({ popHistory = true } = {}) {
 
 export function initAppHistory() {
   initHistory({
-    hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || addVocabModalOpen || refreshUnitModalOpen),
+    hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || addVocabModalOpen || practiceVocab || refreshUnitModalOpen),
     isHome: () => state.view === 'day',
     getCurrentSnap: () => currentRouteSnap(null),
     closeModalOnly: () => {
@@ -190,6 +196,7 @@ export function initAppHistory() {
         (state.askOpen && target.modal !== 'ask') ||
         (state.scheduleModalOpen && target.modal !== 'schedule' && target.modal !== 'scheduleEdit') ||
         (addVocabModalOpen && target.modal !== 'addVocab') ||
+        (Boolean(practiceVocab) && target.modal !== 'practiceVocab') ||
         (refreshUnitModalOpen && target.modal !== 'refreshUnit');
 
       const applyState = () => {
@@ -197,6 +204,7 @@ export function initAppHistory() {
         state.scheduleModalOpen = target.modal === 'schedule' || target.modal === 'scheduleEdit';
         if (target.modal !== 'scheduleEdit') state.scheduleEditItem = null;
         addVocabModalOpen = target.modal === 'addVocab';
+        if (target.modal !== 'practiceVocab') practiceVocab = null;
         refreshUnitModalOpen = target.modal === 'refreshUnit';
 
         const targetView = target.view === 'freechat' ? 'study' : (target.view || 'day');
@@ -379,16 +387,100 @@ function renderAddVocabModal(skipAnim = false) {
     <div class="sheet-backdrop${animCls}" data-action="close-add-vocab">
       <div class="glass-sheet${animCls}">
         <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
-        <div class="title-md" style="margin-bottom:14px;">Новое слово или фраза</div>
+        <div class="title-md" style="margin-bottom:14px;">Добавить изучать</div>
         <form id="addVocabForm" class="col gap-3">
           <input class="field" name="en" placeholder="Слово или фраза на английском" required />
           <input class="field" name="ru" placeholder="Перевод" required />
           <input class="field" name="example" placeholder="Пример (необязательно)" />
           <div class="row gap-2">
             <button type="button" class="btn-secondary" data-action="close-add-vocab">Отмена</button>
-            <button type="submit" class="btn-primary" style="flex:1;">Сохранить</button>
+            <button type="submit" class="btn-primary" style="flex:1;">Добавить и изучать</button>
           </div>
         </form>
+      </div>
+    </div>
+  `;
+}
+
+function renderPracticeVocabModal(skipAnim = false) {
+  if (!practiceVocab) return '';
+  const item = (state.vocab || []).find((v) => v.id === practiceVocab.id);
+  if (!item) return '';
+  const animCls = skipAnim ? ' no-anim' : '';
+  const fb = practiceVocab.feedback || null;
+  const passed = Boolean(fb?.passed);
+  const draftKey = `vocab-practice-${item.id}`;
+  return `
+    <div class="sheet-backdrop${animCls}" data-action="close-practice-vocab">
+      <div class="glass-sheet${animCls}">
+        <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
+        <div class="col gap-3">
+          <div class="row-between">
+            <span class="kicker ice">Напиши предложение</span>
+            ${item.example ? `
+              <button type="button" class="muted" style="font-size:11.5px;" data-action="toggle-practice-example">
+                ${practiceVocab.showExample ? 'Скрыть пример' : 'Пример'}
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="glass-inset card-pad-sm col gap-2">
+            <div class="row-between" style="gap:10px; align-items:flex-start;">
+              <div class="vocab-pair-line min-w-0" style="flex:1;">
+                <span class="vocab-pair-en">${esc(item.en)}</span>
+                <span class="vocab-pair-sep">—</span>
+                <span class="vocab-pair-ru">${esc(item.ru)}</span>
+              </div>
+              <button type="button" class="btn-icon" style="width:30px;height:30px;flex-shrink:0;" data-action="speak-text" data-text="${esc(item.en)}" aria-label="Озвучить">${ICONS.volume}</button>
+            </div>
+            ${practiceVocab.showExample && item.example ? `
+              <div class="dim reveal-up" style="font-size:12px; line-height:1.4; border-top:1px solid rgba(255,255,255,0.06); padding-top:8px;">
+                ${esc(item.example)}
+              </div>
+            ` : ''}
+          </div>
+
+          <form id="practiceVocabForm" class="col gap-2">
+            <textarea
+              id="practiceVocabInput"
+              class="field"
+              rows="2"
+              enterkeyhint="enter"
+              name="sentence"
+              data-draft-key="${esc(draftKey)}"
+              placeholder="Твоё предложение"
+              ${state.busy || passed ? 'disabled' : ''}
+            >${esc(practiceVocab.answer || '')}</textarea>
+            ${!passed ? `
+              <div class="row gap-2">
+                <button type="button" class="btn-secondary" data-action="close-practice-vocab" ${state.busy ? 'disabled' : ''}>Позже</button>
+                <button type="submit" class="btn-primary" style="flex:1;" ${state.busy ? 'disabled' : ''}>
+                  ${state.busy ? 'Проверяю…' : (fb ? 'Проверить ещё раз' : 'Проверить')}
+                </button>
+              </div>
+            ` : ''}
+          </form>
+
+          ${fb ? `
+            <div class="glass-inset card-pad-sm col gap-2 reveal-up">
+              <div class="row-between" style="gap:8px; align-items:flex-start;">
+                <div class="row gap-2 min-w-0" style="align-items:flex-start; flex:1;">
+                  <span class="dot ${passed ? 'dot-ok' : 'dot-warn'}" style="margin-top:6px;"></span>
+                  <span style="font-size:13.5px; font-weight:500; color:#fff; line-height:1.4;">${esc(fb.better || '')}</span>
+                </div>
+                ${fb.better ? `<button type="button" class="btn-icon" style="width:28px;height:28px;flex-shrink:0;" data-action="speak-text" data-text="${esc(fb.better)}" aria-label="Озвучить">${ICONS.volume}</button>` : ''}
+              </div>
+              ${fb.feedbackRu ? `<div class="muted" style="font-size:12.5px; line-height:1.42;">${esc(fb.feedbackRu)}</div>` : ''}
+            </div>
+          ` : ''}
+
+          ${passed ? `
+            <div class="row gap-2 reveal-up">
+              <button type="button" class="btn-secondary" data-action="practice-vocab-retry">Ещё раз</button>
+              <button type="button" class="btn-primary" style="flex:1;" data-action="close-practice-vocab">Готово</button>
+            </div>
+          ` : ''}
+        </div>
       </div>
     </div>
   `;
@@ -494,6 +586,7 @@ export function renderApp() {
   const skipScheduleAnim = wasScheduleOpen && state.scheduleModalOpen;
   const skipAskAnim = wasAskOpen && state.askOpen;
   const skipAddVocabAnim = wasAddVocabOpen && addVocabModalOpen;
+  const skipPracticeVocabAnim = wasPracticeVocabOpen && Boolean(practiceVocab);
   const skipRefreshUnitAnim = wasRefreshUnitOpen && refreshUnitModalOpen;
 
   const viewChanged = lastRenderedView !== null && lastRenderedView !== state.view;
@@ -524,6 +617,10 @@ export function renderApp() {
   const weekChanged = skipScheduleAnim && lastScheduleWeek !== null && lastScheduleWeek !== curViewingWeek;
   const prevWeekSeg = weekChanged ? (lastScheduleWeek === 'lower' ? 1 : 0) : (curViewingWeek === 'lower' ? 1 : 0);
 
+  const curCardMode = state.cardSession?.mode === 'flip' ? 'flip' : 'write';
+  const cardModeChanged = !viewChanged && state.view === 'cards' && lastCardMode !== curCardMode;
+  const prevCardModeSeg = cardModeChanged ? (lastCardMode === 'flip' ? 1 : 0) : (curCardMode === 'flip' ? 1 : 0);
+
   // Collect newly appended chat messages (including optimistic pending bubble) so only new bubbles animate
   let newMsgIds = new Set();
   if (state.view === 'lesson') {
@@ -545,6 +642,7 @@ export function renderApp() {
     prevStudySeg,
     weekChanged,
     prevWeekSeg,
+    prevCardModeSeg,
     newMsgIds,
     typingFresh,
     goalJustHit,
@@ -568,6 +666,7 @@ export function renderApp() {
     ${mainHtml}
     ${renderAskSheet(skipAskAnim)}
     ${renderAddVocabModal(skipAddVocabAnim)}
+    ${renderPracticeVocabModal(skipPracticeVocabAnim)}
     ${renderRefreshUnitModal(skipRefreshUnitAnim)}
   `;
 
@@ -586,6 +685,7 @@ export function renderApp() {
   // Consume one-shot transient animation flags
   lastRenderedView = state.view;
   lastStudyTab = state.studyTab;
+  lastCardMode = curCardMode;
   lastScheduleWeek = state.scheduleModalOpen ? curViewingWeek : null;
   state.navTransition = 'none';
   state.stepTransition = 'none';
@@ -598,6 +698,7 @@ export function renderApp() {
   wasScheduleOpen = Boolean(state.view === 'day' && state.scheduleModalOpen);
   wasAskOpen = Boolean(state.askOpen);
   wasAddVocabOpen = Boolean(addVocabModalOpen);
+  wasPracticeVocabOpen = Boolean(practiceVocab);
   wasRefreshUnitOpen = Boolean(refreshUnitModalOpen);
 
   // Restore unsent drafts cleanly for matching data-draft-key elements & auto-size all textareas
@@ -1055,6 +1156,68 @@ export function bindEvents() {
         return;
       }
 
+      if (action === 'learn-vocab') {
+        const res = await addVocabItem({
+          en: el.dataset.en,
+          ru: el.dataset.ru,
+          example: el.dataset.example,
+          unitId: el.dataset.unit ? Number(el.dataset.unit) : null
+        });
+        const item = res.item;
+        if (!item) return;
+        flushPendingSheetClose();
+        delete chatDrafts[`vocab-practice-${item.id}`];
+        practiceVocab = { id: item.id, answer: '', feedback: null, showExample: false };
+        pushRouteState(currentRouteSnap('practiceVocab'));
+        notify();
+        setTimeout(() => document.getElementById('practiceVocabInput')?.focus(), 160);
+        return;
+      }
+
+      if (action === 'practice-vocab') {
+        const id = el.dataset.id;
+        const item = (state.vocab || []).find((v) => v.id === id);
+        if (!item) return;
+        flushPendingSheetClose();
+        delete chatDrafts[`vocab-practice-${item.id}`];
+        practiceVocab = { id: item.id, answer: '', feedback: null, showExample: false };
+        pushRouteState(currentRouteSnap('practiceVocab'));
+        notify();
+        setTimeout(() => document.getElementById('practiceVocabInput')?.focus(), 160);
+        return;
+      }
+
+      if (action === 'close-practice-vocab') {
+        if (el.classList.contains('sheet-backdrop') && e.target !== el) return;
+        closeSheetAnimated(() => {
+          practiceVocab = null;
+          if (history.state?.modal === 'practiceVocab') popHistorySilently(1);
+          notify();
+        });
+        return;
+      }
+
+      if (action === 'toggle-practice-example') {
+        if (practiceVocab) {
+          const ta = document.getElementById('practiceVocabInput');
+          if (ta) practiceVocab.answer = ta.value;
+          practiceVocab.showExample = !practiceVocab.showExample;
+          notify();
+        }
+        return;
+      }
+
+      if (action === 'practice-vocab-retry') {
+        if (practiceVocab) {
+          delete chatDrafts[`vocab-practice-${practiceVocab.id}`];
+          practiceVocab.answer = '';
+          practiceVocab.feedback = null;
+          notify();
+          setTimeout(() => document.getElementById('practiceVocabInput')?.focus(), 60);
+        }
+        return;
+      }
+
       if (action === 'save-unit-vocab-all') {
         const uid = Number(el.dataset.unit || state.activeLessonId);
         const items = getUnitVocab(uid).map((v) => ({ ...v, unitId: uid }));
@@ -1098,7 +1261,20 @@ export function bindEvents() {
           state.busy = false;
           if (state.view === 'cards' && count > 0) {
             const due = getDueVocab().map((v) => v.id);
-            state.cardSession = { queue: due, total: due.length, doneCount: 0, remembered: 0, flipped: false, done: due.length === 0 };
+            const prevMode = state.cardSession?.mode === 'flip' ? 'flip' : 'write';
+            state.cardSession = {
+              queue: due,
+              total: due.length,
+              doneCount: 0,
+              remembered: 0,
+              mode: prevMode,
+              flipped: false,
+              answer: '',
+              feedback: null,
+              showExample: false,
+              attempt: 0,
+              done: due.length === 0
+            };
             notify();
           }
           showToast(count > 0 ? `Добавлено в словарь: ${count}` : 'Новых слов не нашлось');
@@ -1116,18 +1292,89 @@ export function bindEvents() {
         const pool = mode === 'all' ? (state.vocab || []) : getDueVocab();
         const queue = (pool.length ? pool : (state.vocab || [])).map((v) => v.id);
         if (!queue.length) {
-          showToast('Сначала добавь фразы в словарь', 'warn');
+          showToast('Сначала добавь слова в словарь', 'warn');
           return;
+        }
+        for (const k of Object.keys(chatDrafts)) {
+          if (k.startsWith('card-write-')) delete chatDrafts[k];
         }
         state.cardSession = {
           queue,
           total: queue.length,
           doneCount: 0,
           remembered: 0,
+          mode: 'write',
           flipped: false,
+          answer: '',
+          feedback: null,
+          showExample: false,
+          attempt: 0,
           done: false
         };
         navigate('cards');
+        return;
+      }
+
+      if (action === 'card-mode') {
+        const sess = state.cardSession;
+        if (!sess) return;
+        const nextMode = el.dataset.mode === 'flip' ? 'flip' : 'write';
+        if (sess.mode !== nextMode) {
+          const ta = document.getElementById('cardSentenceInput');
+          if (ta) sess.answer = ta.value;
+          sess.mode = nextMode;
+          notify();
+        }
+        return;
+      }
+
+      if (action === 'toggle-card-example') {
+        if (state.cardSession) {
+          const ta = document.getElementById('cardSentenceInput');
+          if (ta) state.cardSession.answer = ta.value;
+          state.cardSession.showExample = !state.cardSession.showExample;
+          notify();
+        }
+        return;
+      }
+
+      if (action === 'card-write-next') {
+        const sess = state.cardSession;
+        if (!sess || !sess.queue?.length) return;
+        const curId = sess.queue[0];
+        chatDrafts[`card-write-${curId}-${sess.attempt || 0}`] = '';
+        const ta = document.getElementById('cardSentenceInput');
+        if (ta) ta.value = '';
+        sess.queue.shift();
+        sess.doneCount += 1;
+        sess.remembered += 1;
+        sess.answer = '';
+        sess.feedback = null;
+        sess.showExample = false;
+        sess.flipped = false;
+        sess.attempt = (sess.attempt || 0) + 1;
+        if (sess.queue.length === 0) sess.done = true;
+        state.stepTransition = 'next';
+        notify();
+        return;
+      }
+
+      if (action === 'card-write-requeue') {
+        const sess = state.cardSession;
+        if (!sess || !sess.queue?.length) return;
+        const curId = sess.queue[0];
+        chatDrafts[`card-write-${curId}-${sess.attempt || 0}`] = '';
+        const ta = document.getElementById('cardSentenceInput');
+        if (ta) ta.value = '';
+        sess.queue.shift();
+        sess.queue.push(curId);
+        sess.answer = '';
+        sess.feedback = null;
+        sess.showExample = false;
+        sess.flipped = false;
+        sess.attempt = (sess.attempt || 0) + 1;
+        state.stepTransition = 'next';
+        notify();
         return;
       }
 
@@ -1154,6 +1401,10 @@ export function bindEvents() {
           sess.queue.push(curId);
         }
         sess.flipped = false;
+        sess.answer = '';
+        sess.feedback = null;
+        sess.showExample = false;
+        sess.attempt = (sess.attempt || 0) + 1;
         if (sess.queue.length === 0) {
           sess.done = true;
         }
@@ -1415,7 +1666,7 @@ export function bindEvents() {
 
   // Escape closes any open modal/sheet smoothly
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || addVocabModalOpen || refreshUnitModalOpen)) {
+    if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || addVocabModalOpen || practiceVocab || refreshUnitModalOpen)) {
       closeSheetAnimated(() => dismissActiveModal({ popHistory: true }));
     }
   });
@@ -1459,13 +1710,82 @@ export function bindEvents() {
         const ru = String(fd.get('ru') || '').trim();
         const example = String(fd.get('example') || '').trim();
         if (!en || !ru) {
-          showToast('Заполни фразу и перевод', 'warn');
+          showToast('Заполни слово и перевод', 'warn');
           return;
         }
         addVocabModalOpen = false;
-        if (history.state?.modal === 'addVocab') popHistorySilently(1);
         const res = await addVocabItem({ en, ru, example });
-        showToast(res.duplicate ? 'Уже в словаре' : 'Фраза добавлена');
+        if (res.item) {
+          delete chatDrafts[`vocab-practice-${res.item.id}`];
+          practiceVocab = { id: res.item.id, answer: '', feedback: null, showExample: false };
+          pushRouteState(currentRouteSnap('practiceVocab'), { replace: history.state?.modal === 'addVocab' });
+          notify();
+          setTimeout(() => document.getElementById('practiceVocabInput')?.focus(), 140);
+        } else {
+          if (history.state?.modal === 'addVocab') popHistorySilently(1);
+          notify();
+        }
+        return;
+      }
+
+      if (formId === 'practiceVocabForm') {
+        const sentence = String(new FormData(form).get('sentence') || '').trim();
+        if (!sentence || !practiceVocab || state.busy) return;
+        const item = (state.vocab || []).find((v) => v.id === practiceVocab.id);
+        if (!item) return;
+        practiceVocab.answer = sentence;
+        state.busy = true;
+        notify();
+        try {
+          const fb = await evaluateVocabSentence(item, sentence);
+          if (!practiceVocab || practiceVocab.id !== item.id) return;
+          practiceVocab.feedback = fb;
+          state.busy = false;
+          if (fb.passed) {
+            chatDrafts[`vocab-practice-${item.id}`] = '';
+            await saveVocabPractice(item.id, { userSentence: sentence });
+            await markEnglishToday();
+            showToast('Слово закреплено');
+          } else {
+            notify();
+          }
+        } finally {
+          if (state.busy) {
+            state.busy = false;
+            notify();
+          }
+        }
+        return;
+      }
+
+      if (formId === 'cardSentenceForm') {
+        const sentence = String(new FormData(form).get('sentence') || '').trim();
+        const sess = state.cardSession;
+        if (!sentence || !sess || !sess.queue?.length || state.busy || sess.feedback?.passed) return;
+        const curId = sess.queue[0];
+        const item = (state.vocab || []).find((v) => v.id === curId);
+        if (!item) return;
+        sess.answer = sentence;
+        state.busy = true;
+        notify();
+        try {
+          const fb = await evaluateVocabSentence(item, sentence);
+          if (state.cardSession !== sess || sess.queue?.[0] !== curId) return;
+          sess.feedback = fb;
+          state.busy = false;
+          if (fb.passed) {
+            chatDrafts[`card-write-${curId}-${sess.attempt || 0}`] = '';
+            await saveVocabPractice(curId, { userSentence: sentence, forceAdvance: true });
+            await markEnglishToday();
+          } else {
+            notify();
+          }
+        } finally {
+          if (state.busy) {
+            state.busy = false;
+            notify();
+          }
+        }
         return;
       }
 

@@ -1,4 +1,4 @@
-import { state, getUnitProgress, getUnitContent, getUnitVocab, hasVocabEn } from '../state/store.js';
+import { state, getUnitProgress, getUnitContent, getUnitVocab, getVocabByEn } from '../state/store.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
 import { ICONS } from './icons.js';
@@ -151,7 +151,7 @@ export function renderLessonView(opts = {}) {
         ${(() => {
           const vocabList = getUnitVocab(unitId);
           if (!vocabList.length) return '';
-          const unsavedCount = vocabList.filter((v) => !hasVocabEn(v.en)).length;
+          const unsavedCount = vocabList.filter((v) => !getVocabByEn(v.en)).length;
           return `
             <section class="glass card-pad col gap-2">
               <div class="row-between" style="margin-bottom:4px;">
@@ -162,7 +162,8 @@ export function renderLessonView(opts = {}) {
               </div>
               <div class="col gap-2">
                 ${vocabList.map((v) => {
-                  const saved = hasVocabEn(v.en);
+                  const saved = getVocabByEn(v.en);
+                  const practiced = Boolean(saved && (saved.userSentence || (saved.box || 0) >= 1));
                   return `
                     <div class="glass-inset vocab-row">
                       <div class="row-between" style="gap:8px;">
@@ -172,18 +173,34 @@ export function renderLessonView(opts = {}) {
                         </div>
                         <div class="row gap-1" style="flex-shrink:0;">
                           <button class="btn-icon" style="width:28px;height:28px;" data-action="speak-text" data-text="${esc(v.en)}" aria-label="Озвучить">${ICONS.volume}</button>
-                          <button class="${saved ? 'ice-pill' : 'btn-icon'}" style="width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;"
-                            data-action="save-vocab"
-                            data-en="${esc(v.en)}"
-                            data-ru="${esc(v.ru)}"
-                            data-example="${esc(v.example || '')}"
-                            data-unit="${unitId}"
-                            aria-label="${saved ? 'В словаре' : 'Добавить в словарь'}">
-                            ${saved ? ICONS.check : ICONS.plus}
-                          </button>
+                          ${!saved ? `
+                            <button class="glass-pill badge" style="padding:5px 10px; font-size:11.5px;"
+                              data-action="learn-vocab"
+                              data-en="${esc(v.en)}"
+                              data-ru="${esc(v.ru)}"
+                              data-example="${esc(v.example || '')}"
+                              data-unit="${unitId}">
+                              ${ICONS.plus}<span>Учить</span>
+                            </button>
+                          ` : practiced ? `
+                            <button class="ice-pill" style="width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;"
+                              data-action="practice-vocab"
+                              data-id="${esc(saved.id)}"
+                              aria-label="Закрепить снова">
+                              ${ICONS.check}
+                            </button>
+                          ` : `
+                            <button class="ice-pill badge" style="padding:5px 10px; font-size:11.5px;"
+                              data-action="practice-vocab"
+                              data-id="${esc(saved.id)}">
+                              ${ICONS.pen}<span>Написать</span>
+                            </button>
+                          `}
                         </div>
                       </div>
-                      ${v.example ? `<div class="dim" style="font-size:11.5px; line-height:1.38;">${esc(v.example)}</div>` : ''}
+                      ${saved?.userSentence
+                        ? `<div class="vocab-own-sentence">${esc(saved.userSentence)}</div>`
+                        : (v.example ? `<div class="dim" style="font-size:11.5px; line-height:1.38;">${esc(v.example)}</div>` : '')}
                     </div>
                   `;
                 }).join('')}
@@ -312,7 +329,7 @@ export function renderLessonView(opts = {}) {
             return `
               <div class="msg-wrap user${isNew ? ' msg-new-user' : ''}">
                 <div class="bubble bubble-user">${esc(m.text)}</div>
-                ${renderFixChip(m.id, m.correction, expanded, hasVocabEn(m.correction?.better))}
+                ${renderFixChip(m.id, m.correction, expanded, getVocabByEn(m.correction?.better))}
               </div>
             `;
           }).join('')}

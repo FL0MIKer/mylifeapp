@@ -446,10 +446,14 @@ export function getUnitVocab(unitId) {
 // Vocabulary & Spaced Repetition Flashcards
 const VOCAB_INTERVALS_DAYS = [0, 1, 3, 7, 14, 30];
 
-export function hasVocabEn(en) {
+export function getVocabByEn(en) {
   const norm = String(en || '').trim().toLowerCase();
-  if (!norm) return false;
-  return (state.vocab || []).some((v) => String(v.en || '').trim().toLowerCase() === norm);
+  if (!norm) return null;
+  return (state.vocab || []).find((v) => String(v.en || '').trim().toLowerCase() === norm) || null;
+}
+
+export function hasVocabEn(en) {
+  return Boolean(getVocabByEn(en));
 }
 
 export function getDueVocab(now = Date.now()) {
@@ -460,12 +464,14 @@ export async function addVocabItem({ en, ru, example = '', unitId = null }) {
   const cleanEn = String(en || '').trim();
   const cleanRu = String(ru || '').trim();
   if (!cleanEn) return { added: false };
-  if (hasVocabEn(cleanEn)) return { added: false, duplicate: true };
+  const existing = getVocabByEn(cleanEn);
+  if (existing) return { added: false, duplicate: true, item: existing };
   const item = {
     id: `v-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     en: cleanEn,
     ru: cleanRu || cleanEn,
     example: String(example || '').trim(),
+    userSentence: '',
     unitId: unitId ? Number(unitId) : null,
     box: 0,
     nextReviewAt: 0,
@@ -524,6 +530,34 @@ export async function reviewVocabItem(id, remembered) {
   next[idx] = { ...cur, box: nextBox, nextReviewAt, lastReviewedAt: Date.now() };
   state.vocab = next;
   await idbSet('meta', 'vocab', state.vocab);
+}
+
+export async function saveVocabPractice(id, { userSentence = '', forceAdvance = false } = {}) {
+  const idx = (state.vocab || []).findIndex((v) => v.id === id);
+  if (idx < 0) return null;
+  const cur = state.vocab[idx];
+  const now = Date.now();
+  const shouldAdvance = forceAdvance || (cur.box || 0) === 0 || (cur.nextReviewAt || 0) <= now;
+  const nextBox = shouldAdvance
+    ? Math.min(VOCAB_INTERVALS_DAYS.length - 1, (cur.box || 0) + 1)
+    : (cur.box || 0);
+  const days = VOCAB_INTERVALS_DAYS[nextBox] || 1;
+  const nextReviewAt = shouldAdvance ? now + days * 86400000 : (cur.nextReviewAt || now);
+  const cleanSentence = String(userSentence || '').trim();
+  const updated = {
+    ...cur,
+    userSentence: cleanSentence || cur.userSentence || '',
+    box: nextBox,
+    nextReviewAt,
+    practicedAt: now,
+    lastReviewedAt: now
+  };
+  const next = [...state.vocab];
+  next[idx] = updated;
+  state.vocab = next;
+  await idbSet('meta', 'vocab', state.vocab);
+  notify();
+  return updated;
 }
 
 export async function saveUnitProgress(unitId, patch) {

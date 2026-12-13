@@ -94,13 +94,13 @@ function renderVocabTab() {
   return `
     <section class="glass card-pad col gap-3">
       <div class="row-between">
-        <div class="title-sm">Карточки</div>
+        <div class="title-sm">Словарь</div>
         <span class="muted tabular" style="font-size:11.5px;">${list.length} шт. · усвоено ${masteredCount}</span>
       </div>
 
       ${list.length > 0 ? `
         <button class="btn-primary w-full" data-action="start-cards" data-mode="${due.length > 0 ? 'due' : 'all'}">
-          ${due.length > 0 ? `Учить на повтор (${due.length})` : `Повторить колоду (${list.length})`}
+          ${due.length > 0 ? `Изучать слова (${due.length})` : `Повторить слова (${list.length})`}
         </button>
       ` : `
         <button class="btn-primary w-full" data-action="generate-vocab-pack" ${state.busy ? 'disabled' : ''}>
@@ -112,7 +112,7 @@ function renderVocabTab() {
         <button class="btn-secondary" style="font-size:12.5px;" data-action="generate-vocab-pack" ${state.busy ? 'disabled' : ''}>
           ${state.busy ? 'Загрузка…' : '+ 5 слов и фраз'}
         </button>
-        <button class="btn-secondary" style="font-size:12.5px;" data-action="open-add-vocab">Своё слово</button>
+        <button class="btn-secondary" style="font-size:12.5px;" data-action="open-add-vocab">Добавить изучать</button>
       </div>
     </section>
 
@@ -121,6 +121,7 @@ function renderVocabTab() {
         ${list.map((v) => {
           const isMastered = (v.box || 0) >= 3;
           const isDue = (v.nextReviewAt || 0) <= Date.now();
+          const needsSentence = !v.userSentence && (v.box || 0) === 0;
           const dotCls = isMastered ? 'dot-ok' : isDue ? 'dot-ice' : 'dot-off';
           return `
             <div class="glass-inset vocab-row">
@@ -131,18 +132,27 @@ function renderVocabTab() {
                 </div>
                 <div class="row gap-1" style="flex-shrink:0;">
                   <button class="btn-icon" style="width:28px;height:28px;" data-action="speak-text" data-text="${esc(v.en)}" aria-label="Озвучить">${ICONS.volume}</button>
+                  ${needsSentence ? `
+                    <button class="ice-pill badge" style="padding:4px 9px; font-size:11px;" data-action="practice-vocab" data-id="${esc(v.id)}">
+                      ${ICONS.pen}<span>Написать</span>
+                    </button>
+                  ` : `
+                    <button class="btn-icon" style="width:28px;height:28px;" data-action="practice-vocab" data-id="${esc(v.id)}" aria-label="Написать предложение">${ICONS.pen}</button>
+                  `}
                   <button class="btn-icon" style="width:28px;height:28px;" data-action="remove-vocab" data-id="${esc(v.id)}" aria-label="Удалить">${ICONS.close}</button>
                 </div>
               </div>
               <div class="muted" style="font-size:12.5px; padding-left:14px;">${esc(v.ru)}</div>
-              ${v.example ? `<div class="dim" style="font-size:11.5px; padding-left:14px; line-height:1.38;">${esc(v.example)}</div>` : ''}
+              ${v.userSentence
+                ? `<div class="vocab-own-sentence" style="padding-left:14px;">${esc(v.userSentence)}</div>`
+                : (v.example ? `<div class="dim" style="font-size:11.5px; padding-left:14px; line-height:1.38;">${esc(v.example)}</div>` : '')}
             </div>
           `;
         }).join('')}
       </div>
     ` : `
       <div class="muted" style="text-align:center; padding:18px 8px; font-size:13px;">
-        Сохраняй слова и фразы прямо из уроков и правок, или нажми + Подобрать 5 слов и фраз
+        Добавляй слова из уроков или нажми Добавить изучать
       </div>
     `}
   `;
