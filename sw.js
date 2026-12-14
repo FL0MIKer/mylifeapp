@@ -1,4 +1,4 @@
-const CACHE_NAME = 'prism-v41';
+const CACHE_NAME = 'prism-v42';
 
 const APP_SHELL = [
   './',
@@ -8,9 +8,9 @@ const APP_SHELL = [
   './icons/icon-512.png',
   './icons/icon-192.svg',
   './icons/icon-512.svg',
-  './styles/tokens.css?v=41',
-  './styles/glass.css?v=41',
-  './styles/app.css?v=41',
+  './styles/tokens.css?v=42',
+  './styles/glass.css?v=42',
+  './styles/app.css?v=42',
   './src/main.js',
   './src/state/db.js',
   './src/state/history.js',

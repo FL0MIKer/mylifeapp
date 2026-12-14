@@ -16,38 +16,55 @@ export function renderLessonView(opts = {}) {
   const newMsgIds = opts.newMsgIds || new Set();
 
   // Header with relocated "?" orb in top-right
+  const subtitleHtml = content
+    ? `Шаг ${step} из 4 · ${STEP_LABELS[step - 1]}`
+    : (meta.ru ? esc(meta.ru) : 'Урок не собран');
+
   const headerHtml = `
     <header class="chat-header${headerAnimCls}">
-      <div class="row-between" style="margin-bottom:10px;">
+      <div class="row-between" style="margin-bottom:${content ? '10px' : '0'};">
         <button class="btn-icon" data-action="go-back" data-fallback="${esc(state.returnViews?.lesson || 'study')}" aria-label="Назад">${ICONS.back}</button>
         <div class="col min-w-0" style="text-align:center; flex:1;">
           <div class="truncate" style="font-size:14px; font-weight:600;">Unit ${meta.id} · ${esc(meta.title)}</div>
-          <div class="muted" style="font-size:11px;">Шаг ${step} из 4 · ${STEP_LABELS[step - 1]}</div>
+          <div class="muted truncate" style="font-size:11px;">${subtitleHtml}</div>
         </div>
         <div class="row gap-1" style="flex-shrink:0;">
           ${content ? `<button class="btn-icon" data-action="open-refresh-unit" aria-label="Обновить юнит" title="Обновить юнит под новые ошибки" ${state.busy ? 'disabled' : ''}>${ICONS.refresh}</button>` : ''}
           ${headerAskBtnHtml()}
         </div>
       </div>
-      <div class="step-bars">
-        ${[1, 2, 3, 4].map((s) => `
-          <button class="step-bar-btn" data-action="lesson-step" data-step="${s}" aria-label="Шаг ${s}">
-            <div class="bar-track slim">
-              <div class="bar-ice" style="width:${s <= step ? '100%' : '0%'};"></div>
-            </div>
-          </button>
-        `).join('')}
-      </div>
+      ${content ? `
+        <div class="step-bars">
+          ${[1, 2, 3, 4].map((s) => `
+            <button class="step-bar-btn" data-action="lesson-step" data-step="${s}" aria-label="Шаг ${s}">
+              <div class="bar-track slim">
+                <div class="bar-ice" style="width:${s <= step ? '100%' : '0%'};"></div>
+              </div>
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
     </header>
   `;
 
   // Unit not yet curated or generated -> generate on demand via Gemini
   if (!content) {
+    let statusBadgeHtml = '';
+    if (prog.status === 'mastered') {
+      statusBadgeHtml = `<span class="row gap-1 muted" style="font-size:12px;"><span class="dot dot-ok"></span>Усвоен</span>`;
+    } else if (prog.status === 'review') {
+      statusBadgeHtml = `<span class="row gap-1 muted" style="font-size:12px;"><span class="dot dot-warn"></span>Повтор</span>`;
+    } else if (prog.status === 'in_progress') {
+      statusBadgeHtml = `<span class="row gap-1 ice" style="font-size:12px;"><span class="dot dot-ice"></span>Шаг ${step}/4</span>`;
+    }
     return `
       ${headerHtml}
       <main class="screen${mainAnimCls}" style="padding-top:20px;">
         <section class="glass card-pad col gap-3">
-          <div class="title-md">Unit ${meta.id} · ${esc(meta.title)}</div>
+          <div class="row-between" style="gap:8px;">
+            <div class="title-md">Unit ${meta.id} · ${esc(meta.title)}</div>
+            ${statusBadgeHtml}
+          </div>
           <div class="muted" style="font-size:13.5px;">${esc(meta.ru)}</div>
           <button class="btn-primary w-full" data-action="generate-unit" data-unit="${meta.id}" ${state.busy ? 'disabled' : ''}>
             ${state.busy ? 'Подготавливаю урок…' : 'Подготовить урок'}
@@ -57,6 +74,9 @@ export function renderLessonView(opts = {}) {
           ` : `
             <button class="btn-secondary w-full" data-action="mark-unit-mastered" ${state.busy ? 'disabled' : ''}>Засчитать самостоятельно</button>
           `}
+          ${prog.status !== 'new' ? `
+            <button class="btn-secondary w-full" style="color:var(--dot-err);" data-action="reset-unit-full" ${state.busy ? 'disabled' : ''}>Сбросить юнит</button>
+          ` : ''}
         </section>
       </main>
     `;

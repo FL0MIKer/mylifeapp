@@ -18,6 +18,7 @@ import {
   getUnitVocab,
   getUnitVocabCollisions,
   saveUnitProgress,
+  resetUnitProgress,
   pickReviewVocabForUnit,
   getActiveChatVocab,
   pickAiReinforceVocab,
@@ -617,6 +618,25 @@ function renderRefreshUnitModal(skipAnim = false) {
   const meta = getUnitMeta(uid);
   const prog = getUnitProgress(uid);
   const isMastered = prog.status === 'mastered';
+  const isReview = prog.status === 'review';
+  const isInProgress = prog.status === 'in_progress';
+  const hasProgress = Boolean(
+    prog.status !== 'new' ||
+    prog.generatedContent ||
+    prog.customVocab ||
+    prog.checkFeedback ||
+    (prog.warmupHistory && prog.warmupHistory.length) ||
+    (prog.dialogueMessages && prog.dialogueMessages.length) ||
+    (prog.chatVocab && prog.chatVocab.length)
+  );
+  let statusBadgeHtml = '';
+  if (isMastered) {
+    statusBadgeHtml = `<span class="row gap-1 muted" style="font-size:12px;"><span class="dot dot-ok"></span>Усвоен</span>`;
+  } else if (isReview) {
+    statusBadgeHtml = `<span class="row gap-1 muted" style="font-size:12px;"><span class="dot dot-warn"></span>Повтор</span>`;
+  } else if (isInProgress) {
+    statusBadgeHtml = `<span class="row gap-1 ice" style="font-size:12px;"><span class="dot dot-ice"></span>Шаг ${prog.step || 1}/4</span>`;
+  }
   return `
     <div class="sheet-backdrop${animCls}" data-action="close-refresh-unit">
       <div class="glass-sheet${animCls}">
@@ -624,10 +644,10 @@ function renderRefreshUnitModal(skipAnim = false) {
         <div class="col gap-3">
           <div class="row-between">
             <div class="title-md">Unit ${meta?.id || ''}</div>
-            ${isMastered ? `<span class="row gap-1 muted" style="font-size:12px;"><span class="dot dot-ok"></span>Усвоен</span>` : ''}
+            ${statusBadgeHtml}
           </div>
           <div class="muted" style="font-size:13.5px; line-height:1.45;">
-            Можно обновить урок под свежие ошибки или отметить статус юнита вручную.
+            Можно обновить задания под свежие ошибки, отметить юнит вручную или полностью сбросить его прогресс и статус.
           </div>
           <button type="button" class="btn-primary w-full" data-action="confirm-refresh-unit" ${state.busy ? 'disabled' : ''}>
             ${state.busy ? 'Обновляю…' : 'Обновить задания и диалог'}
@@ -640,6 +660,9 @@ function renderRefreshUnitModal(skipAnim = false) {
               <button type="button" class="btn-secondary" style="flex:1;" data-action="mark-unit-mastered" ${state.busy ? 'disabled' : ''}>Засчитать юнит</button>
             `}
           </div>
+          ${hasProgress ? `
+            <button type="button" class="btn-secondary w-full" style="color:var(--dot-err);" data-action="reset-unit-full" ${state.busy ? 'disabled' : ''}>Сбросить юнит полностью</button>
+          ` : ''}
         </div>
       </div>
     </div>
@@ -1065,14 +1088,13 @@ export function bindEvents() {
       if (action === 'open-unit') {
         const uid = Number(el.dataset.unit);
         const prog = getUnitProgress(uid);
+        const content = getUnitContent(uid);
         state.vocabStripExpanded = false;
         state.peekVocabEn = null;
-        if (prog.status === 'new') {
-          await saveUnitProgress(uid, { status: 'in_progress', step: 1 });
-        }
-        navigate('lesson', { unitId: uid });
-        ensureFreshUnitVocab(uid);
-        if ((prog.step || 1) === 4) ensureReviewVocabForDialogue(uid);
+        const shouldSetActive = prog.status === 'in_progress' || prog.status === 'review';
+        navigate('lesson', { unitId: uid, setActive: shouldSetActive });
+        if (content && (prog.status !== 'new' || (prog.step || 1) === 2)) ensureFreshUnitVocab(uid);
+        if (content && (prog.step || 1) === 4) ensureReviewVocabForDialogue(uid);
         return;
       }
 
@@ -1081,6 +1103,7 @@ export function bindEvents() {
         const uid = state.activeLessonId;
         const prog = getUnitProgress(uid);
         const content = getUnitContent(uid);
+        if (!content) return;
         const prevStep = prog.step || 1;
         state.vocabStripExpanded = false;
         state.peekVocabEn = null;
@@ -1135,7 +1158,10 @@ export function bindEvents() {
           return;
         }
         list.push({ en, ru, example, used: false, sentence: '' });
-        await saveUnitProgress(uid, { chatVocab: list });
+        await saveUnitProgress(uid, {
+          chatVocab: list,
+          status: prog.status === 'new' ? 'in_progress' : prog.status
+        });
         return;
       }
 
@@ -1274,6 +1300,26 @@ export function bindEvents() {
         }
         await saveUnitProgress(uid, { status: nextStatus, summary: nextSummary });
         showToast(`Зачёт с Unit ${uid} снят`);
+        return;
+      }
+
+      if (action === 'reset-unit-full') {
+        const uid = Number(el.dataset.unit || state.activeLessonId);
+        if (!uid) return;
+        if (refreshUnitModalOpen) {
+          refreshUnitModalOpen = false;
+          if (history.state?.modal === 'refreshUnit') popHistorySilently(1);
+        }
+        delete chatDrafts[`step1-${uid}`];
+        delete chatDrafts[`unit-${uid}`];
+        for (const k of Object.keys(chatDrafts)) {
+          if (k.startsWith(`step3-${uid}-`)) delete chatDrafts[k];
+        }
+        delete seenMsgIds[`unit-${uid}`];
+        autoDedupedUnits.delete(uid);
+        await resetUnitProgress(uid);
+        showToast(`Unit ${uid} сброшен`);
+        navigate('study', { studyTab: 'course', transition: 'back' });
         return;
       }
 
@@ -2067,7 +2113,10 @@ export function bindEvents() {
           const nextHist = [...(prog.warmupHistory || [])];
           nextHist[idx] = { answer, ...fb };
           chatDrafts[`step3-${uid}-${idx}`] = '';
-          await saveUnitProgress(uid, { warmupHistory: nextHist });
+          await saveUnitProgress(uid, {
+            warmupHistory: nextHist,
+            status: prog.status === 'new' ? 'in_progress' : prog.status
+          });
           if (fb.correction) await recordError(fb.correction);
           await markEnglishToday();
         } finally {

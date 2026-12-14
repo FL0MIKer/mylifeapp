@@ -17,7 +17,7 @@ export const DEFAULT_MODELS = [
 ];
 
 export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
-export const APP_VERSION = 'v41';
+export const APP_VERSION = 'v42';
 
 export function normalizeLevelCode(val, fallback = 'A2−') {
   const s = String(val || '').trim();
@@ -677,8 +677,41 @@ export async function saveUnitProgress(unitId, patch) {
   const next = { ...cur, ...patch, unitId: Number(unitId), updatedAt: Date.now() };
   state.unitProgress[key] = next;
   await idbSet('unitProgress', key, next);
+  if (next.status === 'in_progress' && Number(state.meta.activeUnitId) !== Number(unitId)) {
+    state.meta = { ...state.meta, activeUnitId: Number(unitId) };
+    await idbSet('meta', 'main', state.meta);
+  }
   notify();
   return next;
+}
+
+export async function resetUnitProgress(unitId) {
+  const uid = Number(unitId);
+  const key = String(uid);
+  delete state.unitProgress[key];
+  await idbDelete('unitProgress', key);
+
+  if (Number(state.meta.activeUnitId) === uid) {
+    const allProgs = Object.values(state.unitProgress || {});
+    const nextInProgress = allProgs
+      .filter((p) => p && p.status === 'in_progress')
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    const nextReview = allProgs
+      .filter((p) => p && p.status === 'review')
+      .sort((a, b) => Number(a.unitId) - Number(b.unitId))[0];
+    let fallbackId = nextInProgress?.unitId || nextReview?.unitId || null;
+    if (!fallbackId) {
+      for (let id = 1; id <= 115; id++) {
+        if (state.unitProgress[String(id)]?.status !== 'mastered') {
+          fallbackId = id;
+          break;
+        }
+      }
+    }
+    state.meta = { ...state.meta, activeUnitId: Number(fallbackId || 1) };
+    await idbSet('meta', 'main', state.meta);
+  }
+  notify();
 }
 
 const TAB_ORDER = { day: 0, study: 1, progress: 2 };
@@ -714,7 +747,9 @@ export function navigate(view, opts = {}) {
   if (opts.studyTab) state.studyTab = opts.studyTab;
   if (opts.unitId) {
     state.activeLessonId = Number(opts.unitId);
-    saveMeta({ activeUnitId: Number(opts.unitId) });
+    if (opts.setActive !== false) {
+      saveMeta({ activeUnitId: Number(opts.unitId) });
+    }
   }
   state.askOpen = false;
   state.scheduleModalOpen = false;
