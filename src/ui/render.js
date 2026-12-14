@@ -666,6 +666,8 @@ export function renderApp() {
   const prevChatWasNearBottom = prevChatScroll
     ? (prevChatScroll.scrollHeight - prevChatScroll.scrollTop - prevChatScroll.clientHeight) < 80
     : true;
+  const prevVocabRail = root.querySelector('.vocab-rail');
+  const prevVocabRailLeft = prevVocabRail ? prevVocabRail.scrollLeft : 0;
 
   // Preserve search focus if user is actively typing in course search
   const wasSearchFocused = document.activeElement?.id === 'courseSearchInput';
@@ -810,6 +812,11 @@ export function renderApp() {
   // Auto-scroll chat container & ask sheet (keep latest AI message visible above keyboard)
   const askFeed = document.getElementById('askFeed');
   if (askFeed) askFeed.scrollTop = askFeed.scrollHeight;
+
+  const vocabRail = root.querySelector('.vocab-rail');
+  if (vocabRail && prevVocabRailLeft > 0) {
+    vocabRail.scrollLeft = prevVocabRailLeft;
+  }
 
   const chatScroll = document.getElementById('chatScroll');
   if (chatScroll) {
@@ -1022,6 +1029,8 @@ export function bindEvents() {
       if (action === 'open-unit') {
         const uid = Number(el.dataset.unit);
         const prog = getUnitProgress(uid);
+        state.vocabStripExpanded = false;
+        state.peekVocabEn = null;
         if (prog.status === 'new') {
           await saveUnitProgress(uid, { status: 'in_progress', step: 1 });
         }
@@ -1037,6 +1046,8 @@ export function bindEvents() {
         const prog = getUnitProgress(uid);
         const content = getUnitContent(uid);
         const prevStep = prog.step || 1;
+        state.vocabStripExpanded = false;
+        state.peekVocabEn = null;
         state.stepTransition = s > prevStep ? 'next' : s < prevStep ? 'prev' : 'none';
         const patch = { step: s };
         if (prog.status === 'new') patch.status = 'in_progress';
@@ -1047,6 +1058,24 @@ export function bindEvents() {
         window.scrollTo({ top: 0, behavior: 'instant' });
         if (s === 2) ensureFreshUnitVocab(uid);
         if (s === 4) ensureReviewVocabForDialogue(uid);
+        return;
+      }
+
+      if (action === 'peek-chat-vocab') {
+        const en = String(el.dataset.en || '').trim();
+        if (!en) return;
+        const opening = state.peekVocabEn !== en;
+        state.peekVocabEn = opening ? en : null;
+        state.vocabStripExpanded = false;
+        if (opening) speakEnglish(en);
+        notify();
+        return;
+      }
+
+      if (action === 'toggle-vocab-strip') {
+        state.vocabStripExpanded = !state.vocabStripExpanded;
+        state.peekVocabEn = null;
+        notify();
         return;
       }
 
@@ -1765,7 +1794,12 @@ export function bindEvents() {
     if (el.tagName === 'TEXTAREA') {
       autoSizeTextarea(el);
       if (el.id === 'unitChatInput') {
-        const chatScroll = document.getElementById('chatScroll');
+        const vocabRail = root.querySelector('.vocab-rail');
+  if (vocabRail && prevVocabRailLeft > 0) {
+    vocabRail.scrollLeft = prevVocabRailLeft;
+  }
+
+  const chatScroll = document.getElementById('chatScroll');
         if (chatScroll && (chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight) < 80) {
           chatScroll.scrollTop = chatScroll.scrollHeight;
         }

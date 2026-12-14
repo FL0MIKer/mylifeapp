@@ -316,22 +316,68 @@ export function renderLessonView(opts = {}) {
         <div class="bar-track slim"><div class="bar-ice" style="width:${goalPct}%;"></div></div>
       </div>
 
-      ${activeVocab.length > 0 ? `
-        <div class="vocab-strip">
-          ${activeVocab.map((v) => {
-            const dotCls = v.used ? 'dot-ok' : (v.isReview ? 'dot-warn' : 'dot-ice');
-            const chipCls = v.used ? ' used' : (v.isReview ? ' is-review' : '');
-            return `
-              <button type="button" class="vocab-chip${chipCls}" data-action="speak-text" data-text="${esc(v.en)}" aria-label="Озвучить ${esc(v.en)}">
-                <span class="dot dot-sm ${dotCls}"></span>
-                ${v.isReview ? `<span class="vocab-chip-tag">повтор</span>` : ''}
-                <span class="vocab-chip-en">${esc(v.en)}</span>
-                <span class="vocab-chip-ru">— ${esc(v.ru)}</span>
+      ${activeVocab.length > 0 ? (() => {
+        const expanded = Boolean(state.vocabStripExpanded);
+        const peeked = !expanded && state.peekVocabEn
+          ? activeVocab.find((v) => v.en === state.peekVocabEn)
+          : null;
+        return `
+          <div class="vocab-strip">
+            <div class="vocab-strip-bar">
+              <div class="vocab-rail">
+                ${activeVocab.map((v) => {
+                  const dotCls = v.used ? 'dot-ok' : (v.isReview ? 'dot-warn' : 'dot-ice');
+                  const chipCls = v.used ? ' used' : (v.isReview ? ' is-review' : '');
+                  const activeCls = peeked && peeked.en === v.en ? ' active' : '';
+                  return `
+                    <button type="button" class="vocab-chip${chipCls}${activeCls}" data-action="peek-chat-vocab" data-en="${esc(v.en)}" aria-label="${esc(v.en)}">
+                      <span class="dot dot-sm ${dotCls}"></span>
+                      <span class="vocab-chip-en">${esc(v.en)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <button type="button" class="btn-icon vocab-strip-toggle" data-action="toggle-vocab-strip" aria-label="Показать переводы">
+                <span class="cal-chevron${expanded ? '' : ' collapsed'}" style="display:inline-flex;">${ICONS.chevUp}</span>
               </button>
-            `;
-          }).join('')}
-        </div>
-      ` : ''}
+            </div>
+            ${peeked ? (() => {
+              const pDot = peeked.used ? 'dot-ok' : (peeked.isReview ? 'dot-warn' : 'dot-ice');
+              return `
+                <div class="glass-inset vocab-peek-bar reveal-up">
+                  <div class="row gap-2 min-w-0" style="flex:1;">
+                    <span class="dot dot-sm ${pDot}"></span>
+                    ${peeked.isReview ? `<span class="vocab-chip-tag">повтор</span>` : ''}
+                    <span class="truncate" style="font-size:12px;">
+                      <strong style="color:#fff;">${esc(peeked.en)}</strong>
+                      <span class="muted"> — ${esc(peeked.ru)}</span>
+                    </span>
+                  </div>
+                  <button type="button" class="btn-icon" style="width:24px;height:24px;flex-shrink:0;" data-action="speak-text" data-text="${esc(peeked.en)}" aria-label="Озвучить">${ICONS.volume}</button>
+                </div>
+              `;
+            })() : ''}
+            ${expanded ? `
+              <div class="vocab-grid-expanded reveal-up">
+                ${activeVocab.map((v) => {
+                  const dotCls = v.used ? 'dot-ok' : (v.isReview ? 'dot-warn' : 'dot-ice');
+                  const itemCls = v.used ? ' used' : (v.isReview ? ' is-review' : '');
+                  return `
+                    <button type="button" class="glass-inset vocab-grid-item${itemCls}" data-action="speak-text" data-text="${esc(v.en)}" aria-label="Озвучить ${esc(v.en)}">
+                      <div class="row gap-1 min-w-0">
+                        <span class="dot dot-sm ${dotCls}"></span>
+                        ${v.isReview ? `<span class="vocab-chip-tag">повтор</span>` : ''}
+                        <span class="truncate" style="font-size:12px; font-weight:600; color:#fff;">${esc(v.en)}</span>
+                      </div>
+                      <div class="muted truncate" style="font-size:11px; padding-left:10px;">${esc(v.ru)}</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      })() : ''}
 
       <main id="chatScroll" class="chat-scroll${scrollAnimCls}">
         <!-- Chat Feed -->
