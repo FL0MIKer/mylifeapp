@@ -466,6 +466,42 @@ async function ensureFreshUnitVocab(uid) {
   }
 }
 
+const UNIT_GRAMMAR_PATTERNS = {
+  1: /\b(i['’]m|he['’]s|she['’]s|it['’]s|we['’]re|they['’]re|you['’]re|am|is|are)\b/i,
+  2: /\b(am|is|are)\s+[a-z]+\b.*\?|\b(what|where|who|how|why|when)\s+(am|is|are)\b/i,
+  3: /\b(am|is|are|['’]m|['’]s|['’]re)\s+(not\s+)?[a-z]{2,}ing\b/i,
+  4: /\b(am|is|are)\s+\w+\s+[a-z]{2,}ing\b/i,
+  5: /\b(usually|often|always|never|rarely|every|sometimes|don['’]t|doesn['’]t|like|likes|work|works|go|goes|play|plays|drink|drinks|eat|eats|commute|commutes|avoid|avoids|watch|watches|read|reads|study|studies)\b/i,
+  6: /\b(don['’]t|doesn['’]t|do not|does not)\b/i,
+  7: /\b(do|does)\s+[a-z]+\b/i,
+  9: /\b(have|has|haven['’]t|hasn['’]t|['’]ve|['’]s)\s+got\b|\b(i|you|we|they)\s+have\b|\b(he|she|it)\s+has\b/i,
+  10: /\b(was|were|wasn['’]t|weren['’]t)\b/i,
+  11: /\b([a-z]{3,}ed|went|got|took|made|came|saw|had|did|ate|drank|slept|bought|found|left|met|said|told|gave|felt|kept|ran|read|sent|spent|thought|woke|wrote|drove|spoke|knew|brought|caught|heard|lost|paid|sat|stood|won|began|broke|chose|fell|flew|forgot|grew|held|meant|put|set|showed|taught|understood|wore)\b/i,
+  12: /\b(didn['’]t|did not|did\s+[a-z]+)\b/i,
+  13: /\b(was|were|wasn['’]t|weren['’]t)\s+[a-z]{2,}ing\b/i,
+  15: /\b(have|has|haven['’]t|hasn['’]t|['’]ve)\s+(just\s+|already\s+|never\s+|ever\s+|not\s+)?([a-z]{3,}ed|been|done|gone|got|gotten|had|made|seen|taken|found|lost|left|met|bought|paid|read|sent|spent|written|broken|chosen|eaten|forgotten|given|known|spoken|woken|worn)\b/i,
+  21: /\b(am|is|are|was|were)\s+(not\s+)?([a-z]{3,}ed|made|built|done|written|broken|damaged|known|based|sent|sold|paid|taken|given|used|called)\b/i,
+  26: /\b(am|is|are|['’]m|['’]s|['’]re)\s+(not\s+)?going\s+to\b/i,
+  29: /\b(might|may)\b/i,
+  30: /\b(can|can['’]t|cannot|could|couldn['’]t)\b/i,
+  31: /\b(must|mustn['’]t|have to|has to|don['’]t have to|doesn['’]t have to|don['’]t need to|doesn['’]t need to)\b/i,
+  38: /\bthere\s*(is|are|was|were|['’]s|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\b/i,
+  99: /\bif\b.*\b(will|['’]ll|won['’]t|can|might)\b|\b(will|['’]ll|won['’]t)\b.*\bif\b/i
+};
+
+function matchesUnitGrammarFallback(unitId, text) {
+  const clean = String(text || '').trim();
+  if (!clean) return false;
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length < 3) return false;
+  const uid = Number(unitId);
+  if (uid === 8) return UNIT_GRAMMAR_PATTERNS[3].test(clean) || UNIT_GRAMMAR_PATTERNS[5].test(clean);
+  if (uid === 14) return UNIT_GRAMMAR_PATTERNS[13].test(clean) || UNIT_GRAMMAR_PATTERNS[11].test(clean);
+  if (uid >= 16 && uid <= 20) return UNIT_GRAMMAR_PATTERNS[15].test(clean);
+  const re = UNIT_GRAMMAR_PATTERNS[uid];
+  return re ? re.test(clean) : false;
+}
+
 async function ensureReviewVocabForDialogue(uid) {
   const unitId = Number(uid);
   if (!unitId) return;
@@ -1182,6 +1218,7 @@ export function bindEvents() {
         const target = content?.dialogue?.targetCount || 3;
         const goalCount = prog.goalCount || 0;
         const goalDone = goalCount >= target;
+        const userTurns = (prog.dialogueMessages || []).filter((m) => m.role === 'user').length;
         state.busy = true;
         notify();
         try {
@@ -1190,10 +1227,11 @@ export function bindEvents() {
             goalCount,
             target
           });
-          // Hard guard: a unit can NEVER be marked mastered unless the dialogue goal was actually met
-          const verdict = goalDone && res.verdict === 'mastered' ? 'mastered' : 'review';
+          // Allow deep model mastery verdict either when goalDone OR after 5+ substantive turns verified on full transcript
+          const verdict = (goalDone || userTurns >= 5) && res.verdict === 'mastered' ? 'mastered' : 'review';
+          const syncedGoal = verdict === 'mastered' ? Math.max(goalCount, target) : goalCount;
           state.busy = false;
-          await saveUnitProgress(uid, { status: verdict, summary: { ...res, verdict } });
+          await saveUnitProgress(uid, { status: verdict, goalCount: syncedGoal, summary: { ...res, verdict } });
           if (res.resolvedErrorTags?.length) {
             await resolveErrorsByTags(res.resolvedErrorTags, { full: true });
           }
@@ -2085,14 +2123,15 @@ export function bindEvents() {
           state.pendingChatMsg = null;
 
           // Clear busy BEFORE first state commit so .typing vanishes cleanly in a single render with aiMsg (zero jitter!)
-          // Count goal hits honestly: only block when THIS unit's own grammar rule was broken (not unrelated prepositions/articles)
-          const ruleBroken = res.unitRuleError === true || res.unitRuleError === 'true';
+          // Count goal hits honestly: only block when THIS unit's own grammar rule was broken (never when correction is null)
+          const hasCorrection = Boolean(res.correction);
+          const ruleBroken = hasCorrection && (res.unitRuleError === true || res.unitRuleError === 'true');
+          const aiHit = res.usedUnitGrammar === true || res.usedUnitGrammar === 'true' || res.goalHit === true || res.goalHit === 'true';
+          const fallbackHit = !aiHit && !ruleBroken && !(hasCorrection && Number(res.correction?.relatedUnit) === uid) && matchesUnitGrammarFallback(uid, text);
           const parsedHits = Number(res.goalHits);
-          const hasGoalHitBool = res.goalHit === true || res.goalHit === 'true';
-          const rawHits = Number.isFinite(parsedHits) && parsedHits > 0
-            ? Math.min(2, Math.floor(parsedHits))
-            : (hasGoalHitBool ? 1 : 0);
-          const addedHits = ruleBroken ? 0 : rawHits;
+          const addedHits = ruleBroken
+            ? 0
+            : (aiHit ? (Number.isFinite(parsedHits) && parsedHits > 1 ? 2 : 1) : (fallbackHit ? 1 : 0));
           const nextGoal = (prog.goalCount || 0) + addedHits;
           if (addedHits > 0) goalJustHit = true;
 
