@@ -17,7 +17,7 @@ export const DEFAULT_MODELS = [
 ];
 
 export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
-export const APP_VERSION = 'v36';
+export const APP_VERSION = 'v37';
 
 export function normalizeLevelCode(val, fallback = 'A2−') {
   const s = String(val || '').trim();
@@ -550,6 +550,23 @@ export function getActiveChatVocab(unitId) {
     }
   }
   return picked;
+}
+
+export function pickAiReinforceVocab(unitId, limit = 3) {
+  const uid = Number(unitId);
+  const candidates = (state.vocab || []).filter((v) => Number(v.unitId || 0) !== uid);
+  if (!candidates.length) return [];
+  candidates.sort((a, b) => {
+    const aMastered = (a.box || 0) >= 5 ? 1 : 0;
+    const bMastered = (b.box || 0) >= 5 ? 1 : 0;
+    if (aMastered !== bMastered) return aMastered - bMastered;
+    return (a.lastReviewedAt || a.createdAt || 0) - (b.lastReviewedAt || b.createdAt || 0);
+  });
+  return candidates.slice(0, Math.max(1, Number(limit || 3))).map((v) => ({
+    id: v.id,
+    en: v.en,
+    ru: v.ru
+  }));
 }
 
 export async function addVocabItem({ en, ru, example = '', unitId = null }) {

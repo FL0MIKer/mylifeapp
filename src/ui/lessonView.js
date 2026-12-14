@@ -149,7 +149,7 @@ export function renderLessonView(opts = {}) {
         </section>
 
         ${(() => {
-          const vocabList = getUnitVocab(unitId).slice(0, 4);
+          const vocabList = getUnitVocab(unitId).slice(0, 3);
           if (!vocabList.length) return '';
           const refreshingVocab = state.vocabRefreshingUnit === unitId;
           const pickedList = prog.chatVocab || [];
@@ -157,7 +157,7 @@ export function renderLessonView(opts = {}) {
           return `
             <section class="glass card-pad col gap-2">
               <div class="row-between" style="margin-bottom:4px;">
-                <span class="kicker ice">${selectedCount > 0 ? `Слова в чат · ${selectedCount} / 3` : 'Слова в чат · выбери 2–3'}</span>
+                <span class="kicker ice">${selectedCount > 0 ? `Слова в чат · ${selectedCount} / 3` : 'Слова в чат · 3'}</span>
                 <button class="ice" style="font-size:11.5px; font-weight:500;" data-action="refresh-unit-vocab" data-unit="${unitId}" ${refreshingVocab || state.busy ? 'disabled' : ''}>
                   ${refreshingVocab ? 'Обновляю…' : 'Другие слова'}
                 </button>

@@ -20,6 +20,7 @@ import {
   saveUnitProgress,
   pickReviewVocabForUnit,
   getActiveChatVocab,
+  pickAiReinforceVocab,
   isVocabSimilar,
   addVocabItem,
   addVocabBatch,
@@ -1085,7 +1086,7 @@ export function bindEvents() {
         try {
           const prev = getUnitVocab(uid);
           const fresh = await generateFreshUnitVocab(meta, {
-            count: 4,
+            count: 3,
             excludeItems: prev,
             formula: content?.formula || ''
           });
@@ -2020,6 +2021,7 @@ export function bindEvents() {
         const content = getUnitContent(uid);
         const prog = getUnitProgress(uid);
         const activeChatVocab = getActiveChatVocab(uid);
+        const aiReinforceVocab = pickAiReinforceVocab(uid, 3);
         const prevMsgs = prog.dialogueMessages && prog.dialogueMessages.length
           ? prog.dialogueMessages
           : [{ id: 'open', role: 'ai', text: content.dialogue.openingLine, ts: Date.now() }];
@@ -2034,7 +2036,7 @@ export function bindEvents() {
         state.busy = true;
         notify();
         try {
-          const res = await runUnitDialogueTurn(meta, content, prevMsgs, text, activeChatVocab);
+          const res = await runUnitDialogueTurn(meta, content, prevMsgs, text, activeChatVocab, aiReinforceVocab);
           const userMsg = {
             id: `u-${Date.now()}`,
             role: 'user',
