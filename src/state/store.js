@@ -17,7 +17,7 @@ export const DEFAULT_MODELS = [
 ];
 
 export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
-export const APP_VERSION = 'v35';
+export const APP_VERSION = 'v36';
 
 export function normalizeLevelCode(val, fallback = 'A2−') {
   const s = String(val || '').trim();
@@ -424,6 +424,9 @@ export function getUnitProgress(unitId) {
     warmupHistory: [],
     dialogueMessages: [],
     goalCount: 0,
+    chatVocab: [],
+    reviewVocabId: null,
+    reviewVocabUsed: false,
     summary: null,
     generatedContent: null,
     updatedAt: null
@@ -510,6 +513,43 @@ export function hasVocabEn(en) {
 
 export function getDueVocab(now = Date.now()) {
   return (state.vocab || []).filter((v) => (v.nextReviewAt || 0) <= now);
+}
+
+export function pickReviewVocabForUnit(unitId, now = Date.now()) {
+  const uid = Number(unitId);
+  const due = (state.vocab || []).filter(
+    (v) => Number(v.unitId || 0) !== uid && (v.nextReviewAt || 0) <= now
+  );
+  if (!due.length) return null;
+  due.sort((a, b) => {
+    const aMastered = (a.box || 0) >= 5 ? 1 : 0;
+    const bMastered = (b.box || 0) >= 5 ? 1 : 0;
+    if (aMastered !== bMastered) return aMastered - bMastered;
+    return (a.nextReviewAt || 0) - (b.nextReviewAt || 0);
+  });
+  return due[0] || null;
+}
+
+export function getActiveChatVocab(unitId) {
+  const prog = getUnitProgress(unitId);
+  const picked = (prog.chatVocab || []).map((v) => ({
+    ...v,
+    isReview: false
+  }));
+  if (prog.reviewVocabId) {
+    const rev = (state.vocab || []).find((v) => v.id === prog.reviewVocabId);
+    if (rev && !picked.some((p) => isVocabSimilar(p.en, rev.en))) {
+      picked.push({
+        id: rev.id,
+        en: rev.en,
+        ru: rev.ru,
+        example: rev.example || '',
+        isReview: true,
+        used: Boolean(prog.reviewVocabUsed)
+      });
+    }
+  }
+  return picked;
 }
 
 export async function addVocabItem({ en, ru, example = '', unitId = null }) {

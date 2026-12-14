@@ -1,4 +1,4 @@
-import { state, getUnitProgress, getUnitContent, getUnitVocab, getVocabByEn } from '../state/store.js';
+import { state, getUnitProgress, getUnitContent, getUnitVocab, getVocabByEn, getActiveChatVocab, isVocabSimilar } from '../state/store.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
 import { ICONS } from './icons.js';
@@ -149,21 +149,23 @@ export function renderLessonView(opts = {}) {
         </section>
 
         ${(() => {
-          const vocabList = getUnitVocab(unitId);
+          const vocabList = getUnitVocab(unitId).slice(0, 4);
           if (!vocabList.length) return '';
           const refreshingVocab = state.vocabRefreshingUnit === unitId;
+          const pickedList = prog.chatVocab || [];
+          const selectedCount = pickedList.length;
           return `
             <section class="glass card-pad col gap-2">
               <div class="row-between" style="margin-bottom:4px;">
-                <span class="kicker ice">Слова и фразы · ${vocabList.length}</span>
+                <span class="kicker ice">${selectedCount > 0 ? `Слова в чат · ${selectedCount} / 3` : 'Слова в чат · выбери 2–3'}</span>
                 <button class="ice" style="font-size:11.5px; font-weight:500;" data-action="refresh-unit-vocab" data-unit="${unitId}" ${refreshingVocab || state.busy ? 'disabled' : ''}>
                   ${refreshingVocab ? 'Обновляю…' : 'Другие слова'}
                 </button>
               </div>
               <div class="col gap-2">
                 ${vocabList.map((v) => {
+                  const picked = pickedList.find((p) => isVocabSimilar(p.en, v.en));
                   const saved = getVocabByEn(v.en);
-                  const practiced = Boolean(saved && (saved.userSentence || (saved.box || 0) >= 1));
                   return `
                     <div class="glass-inset vocab-row">
                       <div class="row-between" style="gap:8px;">
@@ -173,33 +175,33 @@ export function renderLessonView(opts = {}) {
                         </div>
                         <div class="row gap-1" style="flex-shrink:0;">
                           <button class="btn-icon" style="width:28px;height:28px;" data-action="speak-text" data-text="${esc(v.en)}" aria-label="Озвучить">${ICONS.volume}</button>
-                          ${!saved ? `
-                            <button class="glass-pill badge" style="padding:5px 10px; font-size:11.5px;"
-                              data-action="learn-vocab"
+                          ${picked?.used ? `
+                            <span class="ice-pill badge" style="padding:5px 10px; font-size:11.5px;">
+                              <span class="dot dot-ok"></span><span>Закреплено</span>
+                            </span>
+                          ` : picked ? `
+                            <button class="ice-pill badge" style="padding:5px 10px; font-size:11.5px;"
+                              data-action="toggle-chat-vocab"
                               data-en="${esc(v.en)}"
                               data-ru="${esc(v.ru)}"
                               data-example="${esc(v.example || '')}"
                               data-unit="${unitId}">
-                              ${ICONS.plus}<span>Изучать</span>
-                            </button>
-                          ` : practiced ? `
-                            <button class="ice-pill badge" style="padding:5px 9px; font-size:11.5px;"
-                              data-action="practice-vocab"
-                              data-id="${esc(saved.id)}"
-                              aria-label="Написать ещё предложение">
-                              ${ICONS.check}${ICONS.pen}
+                              ${ICONS.check}<span>В чате</span>
                             </button>
                           ` : `
-                            <button class="ice-pill badge" style="padding:5px 10px; font-size:11.5px;"
-                              data-action="practice-vocab"
-                              data-id="${esc(saved.id)}">
-                              ${ICONS.pen}<span>Написать</span>
+                            <button class="glass-pill badge" style="padding:5px 10px; font-size:11.5px;"
+                              data-action="toggle-chat-vocab"
+                              data-en="${esc(v.en)}"
+                              data-ru="${esc(v.ru)}"
+                              data-example="${esc(v.example || '')}"
+                              data-unit="${unitId}">
+                              ${ICONS.plus}<span>В чат</span>
                             </button>
                           `}
                         </div>
                       </div>
-                      ${saved?.userSentence
-                        ? `<div class="vocab-own-sentence">${esc(saved.userSentence)}</div>`
+                      ${(picked?.sentence || saved?.userSentence)
+                        ? `<div class="vocab-own-sentence">${esc(picked?.sentence || saved?.userSentence)}</div>`
                         : (v.example ? `<div class="dim" style="font-size:11.5px; line-height:1.38;">${esc(v.example)}</div>` : '')}
                     </div>
                   `;
@@ -291,6 +293,7 @@ export function renderLessonView(opts = {}) {
   const scrollAnimCls = !opts.screenAnim && opts.stepAnim ? opts.stepAnim : '';
   const goalDone = goalCount >= target;
   const typingAnimCls = opts.typingFresh ? ' msg-new-ai' : '';
+  const activeVocab = getActiveChatVocab(unitId);
 
   return `
     <div class="chat-layout${layoutAnimCls}">
@@ -312,6 +315,23 @@ export function renderLessonView(opts = {}) {
         </div>
         <div class="bar-track slim"><div class="bar-ice" style="width:${goalPct}%;"></div></div>
       </div>
+
+      ${activeVocab.length > 0 ? `
+        <div class="vocab-strip">
+          ${activeVocab.map((v) => {
+            const dotCls = v.used ? 'dot-ok' : (v.isReview ? 'dot-warn' : 'dot-ice');
+            const chipCls = v.used ? ' used' : (v.isReview ? ' is-review' : '');
+            return `
+              <button type="button" class="vocab-chip${chipCls}" data-action="speak-text" data-text="${esc(v.en)}" aria-label="Озвучить ${esc(v.en)}">
+                <span class="dot dot-sm ${dotCls}"></span>
+                ${v.isReview ? `<span class="vocab-chip-tag">повтор</span>` : ''}
+                <span class="vocab-chip-en">${esc(v.en)}</span>
+                <span class="vocab-chip-ru">— ${esc(v.ru)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      ` : ''}
 
       <main id="chatScroll" class="chat-scroll${scrollAnimCls}">
         <!-- Chat Feed -->

@@ -18,6 +18,9 @@ import {
   getUnitVocab,
   getUnitVocabCollisions,
   saveUnitProgress,
+  pickReviewVocabForUnit,
+  getActiveChatVocab,
+  isVocabSimilar,
   addVocabItem,
   addVocabBatch,
   removeVocabItem,
@@ -459,6 +462,19 @@ async function ensureFreshUnitVocab(uid) {
       state.vocabRefreshingUnit = null;
       notify();
     }
+  }
+}
+
+async function ensureReviewVocabForDialogue(uid) {
+  const unitId = Number(uid);
+  if (!unitId) return;
+  const prog = getUnitProgress(unitId);
+  if (prog.reviewVocabId && (state.vocab || []).some((v) => v.id === prog.reviewVocabId)) {
+    return;
+  }
+  const rev = pickReviewVocabForUnit(unitId);
+  if (rev) {
+    await saveUnitProgress(unitId, { reviewVocabId: rev.id, reviewVocabUsed: false });
   }
 }
 
@@ -1010,6 +1026,7 @@ export function bindEvents() {
         }
         navigate('lesson', { unitId: uid });
         ensureFreshUnitVocab(uid);
+        if ((prog.step || 1) === 4) ensureReviewVocabForDialogue(uid);
         return;
       }
 
@@ -1028,6 +1045,31 @@ export function bindEvents() {
         await saveUnitProgress(uid, patch);
         window.scrollTo({ top: 0, behavior: 'instant' });
         if (s === 2) ensureFreshUnitVocab(uid);
+        if (s === 4) ensureReviewVocabForDialogue(uid);
+        return;
+      }
+
+      if (action === 'toggle-chat-vocab') {
+        const uid = Number(el.dataset.unit || state.activeLessonId);
+        const en = String(el.dataset.en || '').trim();
+        const ru = String(el.dataset.ru || '').trim();
+        const example = String(el.dataset.example || '').trim();
+        if (!uid || !en) return;
+        const prog = getUnitProgress(uid);
+        const list = [...(prog.chatVocab || [])];
+        const existingIdx = list.findIndex((c) => isVocabSimilar(c.en, en));
+        if (existingIdx >= 0) {
+          if (list[existingIdx].used) return;
+          list.splice(existingIdx, 1);
+          await saveUnitProgress(uid, { chatVocab: list });
+          return;
+        }
+        if (list.length >= 3) {
+          showToast('В чат лучше брать 2–3 слова', 'warn');
+          return;
+        }
+        list.push({ en, ru, example, used: false, sentence: '' });
+        await saveUnitProgress(uid, { chatVocab: list });
         return;
       }
 
@@ -1037,18 +1079,20 @@ export function bindEvents() {
         const meta = getUnitMeta(uid);
         const content = getUnitContent(uid);
         if (!meta) return;
+        const prog = getUnitProgress(uid);
         state.vocabRefreshingUnit = uid;
         notify();
         try {
           const prev = getUnitVocab(uid);
           const fresh = await generateFreshUnitVocab(meta, {
-            count: 5,
+            count: 4,
             excludeItems: prev,
             formula: content?.formula || ''
           });
           if (fresh.length > 0) {
             autoDedupedUnits.add(uid);
-            await saveUnitProgress(uid, { customVocab: fresh });
+            const keptUsed = (prog.chatVocab || []).filter((c) => c.used);
+            await saveUnitProgress(uid, { customVocab: fresh, chatVocab: keptUsed });
             showToast(`Подобрано новых слов: ${fresh.length}`);
           } else {
             showToast('Не удалось подобрать новые слова', 'warn');
@@ -1177,9 +1221,15 @@ export function bindEvents() {
       if (action === 'reset-unit-dialogue') {
         const uid = state.activeLessonId;
         const content = getUnitContent(uid);
+        const prog = getUnitProgress(uid);
+        const resetChatVocab = (prog.chatVocab || []).map((c) => ({ ...c, used: false, sentence: '' }));
+        const rev = pickReviewVocabForUnit(uid);
         await saveUnitProgress(uid, {
           dialogueMessages: [{ id: `open-${Date.now()}`, role: 'ai', text: content.dialogue.openingLine, ts: Date.now() }],
           goalCount: 0,
+          chatVocab: resetChatVocab,
+          reviewVocabId: rev ? rev.id : null,
+          reviewVocabUsed: false,
           summary: null
         });
         return;
@@ -1224,6 +1274,9 @@ export function bindEvents() {
           await saveUnitProgress(uid, {
             generatedContent: generated,
             customVocab: null,
+            chatVocab: [],
+            reviewVocabId: null,
+            reviewVocabUsed: false,
             status: 'in_progress',
             step: 1,
             checkAnswer: '',
@@ -1966,6 +2019,7 @@ export function bindEvents() {
         const meta = getUnitMeta(uid);
         const content = getUnitContent(uid);
         const prog = getUnitProgress(uid);
+        const activeChatVocab = getActiveChatVocab(uid);
         const prevMsgs = prog.dialogueMessages && prog.dialogueMessages.length
           ? prog.dialogueMessages
           : [{ id: 'open', role: 'ai', text: content.dialogue.openingLine, ts: Date.now() }];
@@ -1980,7 +2034,7 @@ export function bindEvents() {
         state.busy = true;
         notify();
         try {
-          const res = await runUnitDialogueTurn(meta, content, prevMsgs, text);
+          const res = await runUnitDialogueTurn(meta, content, prevMsgs, text, activeChatVocab);
           const userMsg = {
             id: `u-${Date.now()}`,
             role: 'user',
@@ -2010,12 +2064,59 @@ export function bindEvents() {
           const addedHits = ruleBroken ? 0 : rawHits;
           const nextGoal = (prog.goalCount || 0) + addedHits;
           if (addedHits > 0) goalJustHit = true;
+
+          // Track target words/phrases genuinely used in this message (save new ones & advance due review word)
+          const usedList = Array.isArray(res.usedVocab) ? res.usedVocab : [];
+          let nextChatVocab = [...(prog.chatVocab || [])];
+          let nextReviewVocabUsed = Boolean(prog.reviewVocabUsed);
+          const newlyMatchedNew = [];
+          let matchedReviewItem = null;
+          const matchedNames = [];
+
+          for (const rawUsed of usedList) {
+            const candidate = activeChatVocab.find((v) => !v.used && isVocabSimilar(v.en, rawUsed));
+            if (!candidate) continue;
+            if (candidate.isReview) {
+              if (!nextReviewVocabUsed) {
+                nextReviewVocabUsed = true;
+                matchedReviewItem = candidate;
+                matchedNames.push(candidate.en);
+              }
+            } else {
+              const idx = nextChatVocab.findIndex((c) => !c.used && isVocabSimilar(c.en, candidate.en));
+              if (idx >= 0) {
+                nextChatVocab[idx] = { ...nextChatVocab[idx], used: true, sentence: text };
+                newlyMatchedNew.push(nextChatVocab[idx]);
+                matchedNames.push(nextChatVocab[idx].en);
+              }
+            }
+          }
+
           state.busy = false;
           await saveUnitProgress(uid, {
             dialogueMessages: [...prevMsgs, userMsg, aiMsg],
             goalCount: nextGoal,
+            chatVocab: nextChatVocab,
+            reviewVocabUsed: nextReviewVocabUsed,
             status: prog.status === 'new' ? 'in_progress' : prog.status
           });
+          for (const item of newlyMatchedNew) {
+            const added = await addVocabItem({
+              en: item.en,
+              ru: item.ru,
+              example: item.example || '',
+              unitId: uid
+            });
+            if (added?.item?.id) {
+              await saveVocabPractice(added.item.id, { userSentence: text });
+            }
+          }
+          if (matchedReviewItem?.id) {
+            await saveVocabPractice(matchedReviewItem.id, { userSentence: text, forceAdvance: true });
+          }
+          if (matchedNames.length > 0) {
+            showToast(`Закреплено: ${matchedNames.join(', ')}`);
+          }
           if (res.correction) await recordError(res.correction);
           if (res.resolvedErrorTags?.length) {
             const cleared = await resolveErrorsByTags(res.resolvedErrorTags);
