@@ -1794,12 +1794,7 @@ export function bindEvents() {
     if (el.tagName === 'TEXTAREA') {
       autoSizeTextarea(el);
       if (el.id === 'unitChatInput') {
-        const vocabRail = root.querySelector('.vocab-rail');
-  if (vocabRail && prevVocabRailLeft > 0) {
-    vocabRail.scrollLeft = prevVocabRailLeft;
-  }
-
-  const chatScroll = document.getElementById('chatScroll');
+        const chatScroll = document.getElementById('chatScroll');
         if (chatScroll && (chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight) < 80) {
           chatScroll.scrollTop = chatScroll.scrollHeight;
         }
