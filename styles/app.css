@@ -752,3 +752,71 @@ textarea.field::placeholder {
 .ai-speak-btn.is-speaking {
   opacity: 1;
 }
+
+.v3-pill-btn {
+  width: auto;
+  min-width: 34px;
+  padding: 0 9px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ice);
+  border-color: var(--ice-border);
+}
+
+.fix-explain-btn {
+  margin-top: 8px;
+  padding: 4px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ice);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.verbs-head {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 24px;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.verbs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: calc(var(--app-h, 100dvh) * 0.52);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.verbs-list::-webkit-scrollbar { display: none; }
+
+.verb-row {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: transform 0.14s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.verb-row:active { transform: scale(0.985); }
+.verb-row.is-speaking {
+  border-color: var(--ice-border);
+  box-shadow: 0 0 12px var(--ice-glow);
+}
+
+.verb-forms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 24px;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}

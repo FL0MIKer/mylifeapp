@@ -44,6 +44,7 @@ import {
 } from '../state/history.js';
 import { exportBackupJSON, importBackupJSON, idbSet } from '../state/db.js';
 import { getUnitMeta } from '../data/murphyRed.js';
+import { IRREGULAR_VERBS } from '../data/irregularVerbs.js';
 import { testApiKey, clearCooldowns } from '../services/gemini.js';
 import {
   evaluateWarmupAnswer,
@@ -74,6 +75,8 @@ import { ICONS } from './icons.js';
 let addVocabModalOpen = false;
 let practiceVocab = null; // { id, answer, feedback, showExample } when open
 let refreshUnitModalOpen = false;
+let verbsModalOpen = false;
+let verbsSearch = '';
 const autoDedupedUnits = new Set();
 let chatDrafts = {}; // key -> unsent draft text
 let wasAskOpen = false;
@@ -81,6 +84,7 @@ let wasScheduleOpen = false;
 let wasAddVocabOpen = false;
 let wasPracticeVocabOpen = false;
 let wasRefreshUnitOpen = false;
+let wasVerbsOpen = false;
 let wasBusy = false;
 let goalJustHit = false;
 let lastRenderedView = null;
@@ -170,13 +174,14 @@ function dismissActiveModal({ popHistory = true } = {}) {
   addVocabModalOpen = false;
   practiceVocab = null;
   refreshUnitModalOpen = false;
+  verbsModalOpen = false;
   if (popCount > 0) popHistorySilently(popCount);
   notify();
 }
 
 export function initAppHistory() {
   initHistory({
-    hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || addVocabModalOpen || practiceVocab || refreshUnitModalOpen),
+    hasOpenModal: () => Boolean(state.askOpen || state.scheduleModalOpen || addVocabModalOpen || practiceVocab || refreshUnitModalOpen || verbsModalOpen),
     isHome: () => state.view === 'day',
     getCurrentSnap: () => currentRouteSnap(null),
     closeModalOnly: () => {
@@ -204,7 +209,8 @@ export function initAppHistory() {
         (state.scheduleModalOpen && target.modal !== 'schedule' && target.modal !== 'scheduleEdit') ||
         (addVocabModalOpen && target.modal !== 'addVocab') ||
         (Boolean(practiceVocab) && target.modal !== 'practiceVocab') ||
-        (refreshUnitModalOpen && target.modal !== 'refreshUnit');
+        (refreshUnitModalOpen && target.modal !== 'refreshUnit') ||
+        (verbsModalOpen && target.modal !== 'verbs');
 
       const applyState = () => {
         state.askOpen = target.modal === 'ask';
@@ -213,6 +219,7 @@ export function initAppHistory() {
         addVocabModalOpen = target.modal === 'addVocab';
         if (target.modal !== 'practiceVocab') practiceVocab = null;
         refreshUnitModalOpen = target.modal === 'refreshUnit';
+        verbsModalOpen = target.modal === 'verbs';
 
         const targetView = target.view === 'freechat' ? 'study' : (target.view || 'day');
         if (target.studyTab) state.studyTab = target.studyTab === 'vocab' ? 'vocab' : 'course';
@@ -715,6 +722,68 @@ function renderRefreshUnitModal(skipAnim = false) {
   `;
 }
 
+function renderVerbsModal(skipAnim = false) {
+  if (!verbsModalOpen) return '';
+  const animCls = skipAnim ? ' no-anim' : '';
+  const q = verbsSearch.trim().toLowerCase();
+  const focusV2 = Number(state.activeLessonId) <= 12;
+  const filtered = q
+    ? IRREGULAR_VERBS.filter((v) =>
+        v.v1.toLowerCase().includes(q) ||
+        v.v2.toLowerCase().includes(q) ||
+        v.v3.toLowerCase().includes(q) ||
+        v.ru.toLowerCase().includes(q)
+      )
+    : IRREGULAR_VERBS;
+
+  return `
+    <div class="sheet-backdrop${animCls}" data-action="close-verbs">
+      <div class="glass-sheet${animCls}">
+        <div class="sheet-grab" aria-hidden="true"><div class="sheet-handle"></div></div>
+        <div class="col gap-3">
+          <div class="row-between">
+            <div class="row gap-2">
+              <div class="title-md">Неправильные глаголы</div>
+              <span class="muted tabular" style="font-size:11.5px;">${filtered.length}</span>
+            </div>
+            <button type="button" class="btn-icon" style="width:28px;height:28px;" data-action="close-verbs" aria-label="Закрыть">${ICONS.close}</button>
+          </div>
+
+          <input
+            id="verbsSearchInput"
+            class="field"
+            type="search"
+            placeholder="Поиск глагола"
+            value="${esc(verbsSearch)}"
+            data-action="verbs-search"
+          />
+
+          <div class="verbs-head">
+            <span>V1</span>
+            <span class="${focusV2 ? 'ice' : ''}">V2</span>
+            <span class="${!focusV2 ? 'ice' : ''}">V3</span>
+            <span></span>
+          </div>
+
+          <div class="verbs-list">
+            ${filtered.length > 0 ? filtered.map((v) => `
+              <button type="button" class="glass-inset verb-row" data-action="speak-text" data-text="${esc(`${v.v1}, ${v.v2}, ${v.v3}`)}">
+                <div class="verb-forms">
+                  <span style="font-weight:500; color:#fff;">${esc(v.v1)}</span>
+                  <span class="${focusV2 ? 'ice' : ''}" style="${focusV2 ? 'font-weight:600;' : 'color:var(--text-secondary);'}">${esc(v.v2)}</span>
+                  <span class="${!focusV2 ? 'ice' : ''}" style="${!focusV2 ? 'font-weight:600;' : 'color:var(--text-secondary);'}">${esc(v.v3)}</span>
+                  <span class="muted row" style="justify-content:flex-end;">${ICONS.volume}</span>
+                </div>
+                <div class="muted" style="font-size:11.5px;">${esc(v.ru)}</div>
+              </button>
+            `).join('') : `<div class="muted" style="text-align:center; padding:18px 0; font-size:13px;">Ничего не найдено</div>`}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 export function renderToast() {
   const toastRoot = document.getElementById('toast-root');
   if (!toastRoot) return;
@@ -774,15 +843,18 @@ export function renderApp() {
   const prevVocabRail = root.querySelector('.vocab-rail');
   const prevVocabRailLeft = prevVocabRail ? prevVocabRail.scrollLeft : 0;
 
-  // Preserve search focus if user is actively typing in course search
+  // Preserve search focus if user is actively typing in course or verbs search
   const wasSearchFocused = document.activeElement?.id === 'courseSearchInput';
   const searchSelStart = wasSearchFocused ? document.activeElement.selectionStart : null;
+  const wasVerbsSearchFocused = document.activeElement?.id === 'verbsSearchInput';
+  const verbsSearchSelStart = wasVerbsSearchFocused ? document.activeElement.selectionStart : null;
 
   const skipScheduleAnim = wasScheduleOpen && state.scheduleModalOpen;
   const skipAskAnim = wasAskOpen && state.askOpen;
   const skipAddVocabAnim = wasAddVocabOpen && addVocabModalOpen;
   const skipPracticeVocabAnim = wasPracticeVocabOpen && Boolean(practiceVocab);
   const skipRefreshUnitAnim = wasRefreshUnitOpen && refreshUnitModalOpen;
+  const skipVerbsAnim = wasVerbsOpen && verbsModalOpen;
 
   const viewChanged = lastRenderedView !== null && lastRenderedView !== state.view;
   const isFirstRender = lastRenderedView === null;
@@ -863,6 +935,7 @@ export function renderApp() {
     ${renderAddVocabModal(skipAddVocabAnim)}
     ${renderPracticeVocabModal(skipPracticeVocabAnim)}
     ${renderRefreshUnitModal(skipRefreshUnitAnim)}
+    ${renderVerbsModal(skipVerbsAnim)}
   `;
 
   renderDock();
@@ -895,6 +968,7 @@ export function renderApp() {
   wasAddVocabOpen = Boolean(addVocabModalOpen);
   wasPracticeVocabOpen = Boolean(practiceVocab);
   wasRefreshUnitOpen = Boolean(refreshUnitModalOpen);
+  wasVerbsOpen = Boolean(verbsModalOpen);
 
   // Restore unsent drafts cleanly for matching data-draft-key elements & auto-size all textareas
   root.querySelectorAll('textarea[data-draft-key]').forEach((ta) => {
@@ -911,6 +985,13 @@ export function renderApp() {
     if (searchEl) {
       searchEl.focus();
       if (searchSelStart !== null) searchEl.setSelectionRange(searchSelStart, searchSelStart);
+    }
+  }
+  if (wasVerbsSearchFocused) {
+    const verbsSearchEl = document.getElementById('verbsSearchInput');
+    if (verbsSearchEl) {
+      verbsSearchEl.focus();
+      if (verbsSearchSelStart !== null) verbsSearchEl.setSelectionRange(verbsSearchSelStart, verbsSearchSelStart);
     }
   }
 
@@ -1282,6 +1363,56 @@ export function bindEvents() {
         return;
       }
 
+      if (action === 'explain-fix') {
+        const msgId = el.dataset.msgId;
+        const prog = getUnitProgress(state.activeLessonId);
+        const msg = (prog.dialogueMessages || []).find((m) => String(m.id) === String(msgId));
+        if (msg && msg.correction) {
+          flushPendingSheetClose();
+          state.askOpen = true;
+          pushRouteState(currentRouteSnap('ask'));
+          const q = `Разбери целиком эту правку по шагам.\nМой ответ: "${msg.text}"\nПравильно: "${msg.correction.better || ''}"${msg.correction.explanationRu ? `\nКраткая заметка: ${msg.correction.explanationRu}` : ''}\nОбъясни каждое изменение простыми словами и дай 2 коротких примера уровня A2.`;
+          handleAskSubmit(q);
+        }
+        return;
+      }
+
+      if (action === 'explain-warmup') {
+        const uid = state.activeLessonId;
+        const prog = getUnitProgress(uid);
+        const content = getUnitContent(uid);
+        const warmups = content?.warmups || [];
+        const idx = Math.min(prog.warmupIdx || 0, Math.max(0, warmups.length - 1));
+        const promptRu = warmups[idx] || '';
+        const latest = (prog.warmupHistory || [])[idx];
+        if (latest) {
+          flushPendingSheetClose();
+          state.askOpen = true;
+          pushRouteState(currentRouteSnap('ask'));
+          const q = `Разбери целиком мой ответ на прогреве.\nЗадание: "${promptRu}"\nМой ответ: "${latest.answer || ''}"\nПравильно: "${latest.better || ''}"\nОбъясни каждое изменение простыми словами и дай 2 коротких примера уровня A2.`;
+          handleAskSubmit(q);
+        }
+        return;
+      }
+
+      if (action === 'open-verbs') {
+        flushPendingSheetClose();
+        verbsModalOpen = true;
+        pushRouteState(currentRouteSnap('verbs'));
+        notify();
+        return;
+      }
+
+      if (action === 'close-verbs') {
+        if (el.classList.contains('sheet-backdrop') && e.target !== el) return;
+        closeSheetAnimated(() => {
+          verbsModalOpen = false;
+          if (history.state?.modal === 'verbs') popHistorySilently(1);
+          notify();
+        });
+        return;
+      }
+
       if (action === 'finish-unit-dialogue') {
         const uid = state.activeLessonId;
         const meta = getUnitMeta(uid);
@@ -1465,8 +1596,8 @@ export function bindEvents() {
 
       if (action === 'set-tts-voice') {
         const voice = String(el.dataset.voice || 'Puck').trim();
+        speakEnglish('Hey! Sounds much more natural now, right?', { voice });
         await saveMeta({ ttsVoice: voice });
-        speakEnglish('Hey! Sounds much more natural now, right?', { el, voice });
         return;
       }
 
@@ -1941,6 +2072,9 @@ export function bindEvents() {
     if (el.dataset.action === 'course-search') {
       state.courseSearch = el.value;
       notify();
+    } else if (el.dataset.action === 'verbs-search') {
+      verbsSearch = el.value;
+      notify();
     } else if (el.dataset.action === 'key-input') {
       const idx = Number(el.dataset.idx);
       const val = el.value.trim();
@@ -1991,7 +2125,7 @@ export function bindEvents() {
 
   // Escape closes any open modal/sheet smoothly
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || addVocabModalOpen || practiceVocab || refreshUnitModalOpen)) {
+    if (e.key === 'Escape' && (state.askOpen || state.scheduleModalOpen || addVocabModalOpen || practiceVocab || refreshUnitModalOpen || verbsModalOpen)) {
       closeSheetAnimated(() => dismissActiveModal({ popHistory: true }));
     }
   });

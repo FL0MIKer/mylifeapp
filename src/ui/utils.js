@@ -77,6 +77,7 @@ export function renderFixChip(msgId, correction, expanded) {
           ${better ? `<button class="btn-icon" style="width:26px;height:26px;flex-shrink:0;" data-action="speak-text" data-text="${esc(better)}" aria-label="Озвучить">${ICONS.volume}</button>` : ''}
         </div>
         ${correction.explanationRu ? `<div class="muted" style="margin-top:4px; font-size:12px;">${esc(correction.explanationRu)}</div>` : ''}
+        <button type="button" class="fix-explain-btn" data-action="explain-fix" data-msg-id="${esc(msgId)}">Разобрать подробнее →</button>
       </div>
     ` : ''}
   `;

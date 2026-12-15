@@ -1,5 +1,6 @@
 import { state, getUnitProgress, getUnitContent, getUnitVocab, getVocabByEn, getActiveChatVocab, isVocabSimilar } from '../state/store.js';
 import { getUnitMeta } from '../data/murphyRed.js';
+import { IRREGULAR_VERB_UNITS } from '../data/irregularVerbs.js';
 import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
 import { ICONS } from './icons.js';
 
@@ -11,6 +12,8 @@ export function renderLessonView(opts = {}) {
   const prog = getUnitProgress(unitId);
   const content = getUnitContent(unitId);
   const step = Math.max(1, Math.min(3, prog.step || 1));
+  const showVerbs = Boolean(content && IRREGULAR_VERB_UNITS.has(Number(unitId)));
+  const verbColLabel = Number(unitId) <= 12 ? 'V2' : 'V3';
   const mainAnimCls = opts.screenAnim || opts.stepAnim || '';
   const headerAnimCls = opts.headerAnim && !(step === 3 && content) ? ' header-enter' : '';
   const newMsgIds = opts.newMsgIds || new Set();
@@ -29,6 +32,7 @@ export function renderLessonView(opts = {}) {
           <div class="muted truncate" style="font-size:11px;">${subtitleHtml}</div>
         </div>
         <div class="row gap-1" style="flex-shrink:0;">
+          ${showVerbs ? `<button type="button" class="btn-icon v3-pill-btn" data-action="open-verbs" aria-label="Неправильные глаголы" title="Таблица V1 / V2 / V3">${verbColLabel}</button>` : ''}
           ${content ? `<button class="btn-icon" data-action="open-refresh-unit" aria-label="Обновить юнит" title="Обновить юнит под новые ошибки" ${state.busy ? 'disabled' : ''}>${ICONS.refresh}</button>` : ''}
           ${headerAskBtnHtml()}
         </div>
@@ -163,6 +167,19 @@ export function renderLessonView(opts = {}) {
           ` : ''}
         </section>
 
+        ${showVerbs ? `
+          <button type="button" class="glass card-pad-sm row-between w-full" data-action="open-verbs">
+            <div class="row gap-2 min-w-0">
+              <span class="rule-sign">${verbColLabel}</span>
+              <div class="col min-w-0" style="text-align:left; gap:1px;">
+                <span style="font-size:13.5px; font-weight:600;">Неправильные глаголы</span>
+                <span class="muted" style="font-size:11.5px;">Поиск V1 · V2 · V3 с озвучкой</span>
+              </div>
+            </div>
+            <span class="ice" style="font-size:12px; font-weight:500; flex-shrink:0;">Открыть</span>
+          </button>
+        ` : ''}
+
         ${(() => {
           const vocabList = getUnitVocab(unitId).slice(0, 3);
           if (!vocabList.length) return '';
@@ -274,6 +291,7 @@ export function renderLessonView(opts = {}) {
                 <span style="font-size:13.5px; font-weight:500;">${esc(latest.better || '')}</span>
               </div>
               <div class="muted" style="font-size:12.5px;">${esc(latest.feedbackRu || '')}</div>
+              ${!latest.passed ? `<button type="button" class="fix-explain-btn" data-action="explain-warmup">Разобрать подробнее →</button>` : ''}
             </div>
             ${idx + 1 < warmups.length ? `
               <button class="btn-primary w-full reveal-up" data-action="warmup-next">Следующая фраза</button>
@@ -424,27 +442,36 @@ export function renderLessonView(opts = {}) {
             </div>
           ` : ''}
 
-          ${prog.summary ? `
-            <section class="glass card-pad col gap-2 reveal-up" style="flex-shrink:0; margin-top:4px;">
-              <div class="row-between">
-                <div class="row gap-2">
-                  <span class="dot ${prog.status === 'mastered' ? 'dot-ok' : 'dot-warn'}"></span>
-                  <span class="title-sm">${prog.status === 'mastered' ? 'Юнит усвоен' : 'Можно повторить позже'}</span>
+          ${prog.summary ? (() => {
+            let nextUnitId = null;
+            for (let id = Number(unitId) + 1; id <= 115; id++) {
+              if (getUnitProgress(id).status !== 'mastered') {
+                nextUnitId = id;
+                break;
+              }
+            }
+            if (!nextUnitId && Number(unitId) < 115) nextUnitId = Number(unitId) + 1;
+            return `
+              <section class="glass card-pad col gap-2 reveal-up" style="flex-shrink:0; margin-top:4px;">
+                <div class="row-between">
+                  <div class="row gap-2">
+                    <span class="dot ${prog.status === 'mastered' ? 'dot-ok' : 'dot-warn'}"></span>
+                    <span class="title-sm">${prog.status === 'mastered' ? 'Юнит усвоен' : 'Можно повторить позже'}</span>
+                  </div>
+                  <span class="ice-pill badge">${esc(prog.summary.overallLevel || state.meta.learnerProfile.overallLevel)}</span>
                 </div>
-                <span class="ice-pill badge">${esc(prog.summary.overallLevel || state.meta.learnerProfile.overallLevel)}</span>
-              </div>
-              <div class="muted" style="font-size:13px;">${esc(prog.summary.summaryRu)}</div>
-              <div class="row gap-2" style="margin-top:4px;">
-                ${prog.status !== 'mastered'
-                  ? `<button class="btn-secondary" style="flex:1;" data-action="mark-unit-mastered">Засчитать</button>`
-                  : `<button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">Ещё раз</button>`}
-                <button class="btn-primary" style="flex:1;" data-action="nav" data-view="study">К курсу</button>
-              </div>
-              ${prog.status !== 'mastered' ? `
-                <button class="muted" style="font-size:12px; padding-top:4px;" data-action="reset-unit-dialogue">Пройти диалог заново</button>
-              ` : ''}
-            </section>
-          ` : ''}
+                <div class="muted" style="font-size:13px;">${esc(prog.summary.summaryRu)}</div>
+                <div class="row gap-2" style="margin-top:4px;">
+                  <button class="btn-secondary" style="flex:1;" data-action="reset-unit-dialogue">Ещё раз</button>
+                  ${prog.status !== 'mastered'
+                    ? `<button class="btn-primary" style="flex:1;" data-action="mark-unit-mastered">Засчитать</button>`
+                    : (nextUnitId
+                        ? `<button class="btn-primary" style="flex:1;" data-action="open-unit" data-unit="${nextUnitId}">Unit ${nextUnitId} →</button>`
+                        : `<button class="btn-primary" style="flex:1;" data-action="nav" data-view="study">К курсу</button>`)}
+                </div>
+              </section>
+            `;
+          })() : ''}
         </div>
       </main>
 
