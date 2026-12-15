@@ -3,21 +3,21 @@ import { getUnitMeta } from '../data/murphyRed.js';
 import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
 import { ICONS } from './icons.js';
 
-const STEP_LABELS = ['Проверка', 'Правило', 'Прогрев', 'Диалог'];
+const STEP_LABELS = ['Правило', 'Прогрев', 'Диалог'];
 
 export function renderLessonView(opts = {}) {
   const unitId = state.activeLessonId || state.meta.activeUnitId || 15;
   const meta = getUnitMeta(unitId) || { id: unitId, title: `Unit ${unitId}`, ru: '' };
   const prog = getUnitProgress(unitId);
   const content = getUnitContent(unitId);
-  const step = prog.step || 1;
+  const step = Math.max(1, Math.min(3, prog.step || 1));
   const mainAnimCls = opts.screenAnim || opts.stepAnim || '';
-  const headerAnimCls = opts.headerAnim && !(step === 4 && content) ? ' header-enter' : '';
+  const headerAnimCls = opts.headerAnim && !(step === 3 && content) ? ' header-enter' : '';
   const newMsgIds = opts.newMsgIds || new Set();
 
   // Header with relocated "?" orb in top-right
   const subtitleHtml = content
-    ? `Шаг ${step} из 4 · ${STEP_LABELS[step - 1]}`
+    ? `Шаг ${step} из 3 · ${STEP_LABELS[step - 1]}`
     : (meta.ru ? esc(meta.ru) : 'Урок не собран');
 
   const headerHtml = `
@@ -35,7 +35,7 @@ export function renderLessonView(opts = {}) {
       </div>
       ${content ? `
         <div class="step-bars">
-          ${[1, 2, 3, 4].map((s) => `
+          ${[1, 2, 3].map((s) => `
             <button class="step-bar-btn" data-action="lesson-step" data-step="${s}" aria-label="Шаг ${s}">
               <div class="bar-track slim">
                 <div class="bar-ice" style="width:${s <= step ? '100%' : '0%'};"></div>
@@ -55,7 +55,7 @@ export function renderLessonView(opts = {}) {
     } else if (prog.status === 'review') {
       statusBadgeHtml = `<span class="row gap-1 muted" style="font-size:12px;"><span class="dot dot-warn"></span>Повтор</span>`;
     } else if (prog.status === 'in_progress') {
-      statusBadgeHtml = `<span class="row gap-1 ice" style="font-size:12px;"><span class="dot dot-ice"></span>Шаг ${step}/4</span>`;
+      statusBadgeHtml = `<span class="row gap-1 ice" style="font-size:12px;"><span class="dot dot-ice"></span>Шаг ${step}/3</span>`;
     }
     return `
       ${headerHtml}
@@ -82,62 +82,57 @@ export function renderLessonView(opts = {}) {
     `;
   }
 
-  // Step 1: Check before rule
+  // Step 1: Rule, Sentence Builders & Everyday Examples
   if (step === 1) {
-    const fb = prog.checkFeedback;
+    const builders = Array.isArray(content.builders) ? content.builders : [];
+    const examples = Array.isArray(content.examples) ? content.examples : [];
     return `
       ${headerHtml}
       <main class="screen${mainAnimCls}" style="padding-top:16px;">
         <section class="glass card-pad col gap-3">
-          <div class="kicker ice">Шаг 1 · Проверка до правила</div>
-          <div class="glass-inset card-pad-sm" style="font-size:15px; font-weight:500;">
-            ${esc(content.checkPromptRu)}
-          </div>
-
-          <form id="step1Form" class="col gap-2">
-            <textarea
-              class="field"
-              rows="1"
-              enterkeyhint="enter"
-              name="answer"
-              data-draft-key="step1-${unitId}"
-              ${state.busy ? 'disabled' : ''}
-            >${esc(prog.checkAnswer || '')}</textarea>
-            <div class="row gap-2">
-              <button type="button" class="btn-secondary" data-action="lesson-step" data-step="2">К правилу</button>
-              <button type="submit" class="btn-primary" style="flex:1;" ${state.busy ? 'disabled' : ''}>
-                ${state.busy ? 'Проверяю…' : 'Проверить'}
-              </button>
-            </div>
-          </form>
-
-          ${fb ? `
-            <div class="glass-inset card-pad-sm col gap-2 reveal-up">
-              <div class="row gap-2">
-                <span class="dot ${fb.correct ? 'dot-ok' : 'dot-warn'}"></span>
-                <span style="font-size:13.5px; font-weight:500;">${esc(fb.better || '')}</span>
-              </div>
-              <div class="muted" style="font-size:12.5px;">${esc(fb.feedbackRu || '')}</div>
-            </div>
-            <button class="btn-primary w-full reveal-up" data-action="lesson-step" data-step="2">Разобрать правило</button>
-          ` : ''}
-        </section>
-      </main>
-    `;
-  }
-
-  // Step 2: Crisp Rule & Contrast
-  if (step === 2) {
-    return `
-      ${headerHtml}
-      <main class="screen${mainAnimCls}" style="padding-top:16px;">
-        <section class="glass card-pad col gap-3">
-          <div class="kicker ice">Шаг 2 · Суть правила</div>
+          <div class="kicker ice">Шаг 1 · Правило</div>
           <div class="title-md">${esc(content.essence)}</div>
 
           <div class="glass-inset card-pad-sm mono ice" style="font-size:12.5px;">
             ${esc(content.formula)}
           </div>
+
+          ${builders.length ? `
+            <div class="col gap-2" style="padding-top:2px;">
+              <div class="kicker" style="padding-left:2px;">Как строится</div>
+              ${builders.map((b) => `
+                <div class="glass-inset rule-builder-row">
+                  <div class="row gap-2" style="align-items:center;">
+                    <span class="rule-sign">${esc(b.sign || '+')}</span>
+                    <span class="mono ice" style="font-size:12px; line-height:1.35;">${esc(b.pattern || '')}</span>
+                  </div>
+                  ${b.en ? `
+                    <div class="row-between" style="gap:8px; padding-top:2px;">
+                      <span style="font-size:13.5px; font-weight:500; color:#fff;">${esc(b.en)}</span>
+                      <button type="button" class="btn-icon" style="width:26px;height:26px;flex-shrink:0;" data-action="speak-text" data-text="${esc(b.en)}" aria-label="Озвучить">${ICONS.volume}</button>
+                    </div>
+                  ` : ''}
+                  ${b.ru ? `<div class="muted" style="font-size:12px;">${esc(b.ru)}</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${examples.length ? `
+            <div class="col gap-2" style="padding-top:2px;">
+              <div class="kicker" style="padding-left:2px;">Живые примеры</div>
+              ${examples.map((ex) => `
+                <div class="glass-inset rule-example-row">
+                  <div class="row-between" style="gap:8px;">
+                    <span style="font-size:13.5px; font-weight:500; color:#fff; line-height:1.4;">${esc(ex.en || '')}</span>
+                    ${ex.en ? `<button type="button" class="btn-icon" style="width:26px;height:26px;flex-shrink:0;" data-action="speak-text" data-text="${esc(ex.en)}" aria-label="Озвучить">${ICONS.volume}</button>` : ''}
+                  </div>
+                  ${ex.ru ? `<div class="muted" style="font-size:12px;">${esc(ex.ru)}</div>` : ''}
+                  ${ex.note ? `<div class="dim" style="font-size:11px;">${esc(ex.note)}</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
 
           <div class="col gap-2">
             <div class="glass-inset card-pad-sm col gap-1">
@@ -231,13 +226,13 @@ export function renderLessonView(opts = {}) {
           `;
         })()}
 
-        <button class="btn-primary w-full" data-action="lesson-step" data-step="3">К прогреву (3 фразы)</button>
+        <button class="btn-primary w-full" data-action="lesson-step" data-step="2">К прогреву (3 фразы)</button>
       </main>
     `;
   }
 
-  // Step 3: Active Warm-up (3 translations from scratch)
-  if (step === 3) {
+  // Step 2: Active Warm-up (3 translations from scratch)
+  if (step === 2) {
     const warmups = content.warmups || [];
     const idx = Math.min(prog.warmupIdx || 0, Math.max(0, warmups.length - 1));
     const currentPrompt = warmups[idx] || '';
@@ -250,7 +245,7 @@ export function renderLessonView(opts = {}) {
       <main class="screen${mainAnimCls}" style="padding-top:16px;">
         <section class="glass card-pad col gap-3">
           <div class="row-between">
-            <span class="kicker ice">Шаг 3 · Прогрев</span>
+            <span class="kicker ice">Шаг 2 · Прогрев</span>
             <span class="muted tabular" style="font-size:11.5px;">${Math.min(idx + 1, warmups.length)} / ${warmups.length}</span>
           </div>
 
@@ -283,19 +278,19 @@ export function renderLessonView(opts = {}) {
             ${idx + 1 < warmups.length ? `
               <button class="btn-primary w-full reveal-up" data-action="warmup-next">Следующая фраза</button>
             ` : `
-              <button class="btn-primary w-full reveal-up" data-action="lesson-step" data-step="4">Начать живой диалог</button>
+              <button class="btn-primary w-full reveal-up" data-action="lesson-step" data-step="3">Начать живой диалог</button>
             `}
           ` : ''}
         </section>
 
         ${!latest && !doneAll ? `
-          <button class="btn-secondary w-full" data-action="lesson-step" data-step="4">Сразу к диалогу</button>
+          <button class="btn-secondary w-full" data-action="lesson-step" data-step="3">Сразу к диалогу</button>
         ` : ''}
       </main>
     `;
   }
 
-  // Step 4: Live Dialogue with Goal Bar & Summary (Native Flex Messenger Shell)
+  // Step 3: Live Dialogue with Goal Bar & Summary (Native Flex Messenger Shell)
   const dlg = content.dialogue;
   const target = dlg.targetCount || 3;
   const goalCount = prog.goalCount || 0;

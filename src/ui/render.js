@@ -46,7 +46,6 @@ import { exportBackupJSON, importBackupJSON, idbSet } from '../state/db.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { testApiKey, clearCooldowns } from '../services/gemini.js';
 import {
-  evaluateStep1Check,
   evaluateWarmupAnswer,
   runUnitDialogueTurn,
   summarizeUnitDialogue,
@@ -243,16 +242,63 @@ function getAskContext() {
     const meta = getUnitMeta(state.activeLessonId);
     const content = getUnitContent(state.activeLessonId);
     const prog = getUnitProgress(state.activeLessonId);
-    const lastMsgs = (prog.dialogueMessages || []).slice(-3).map((m) => `${m.role}: ${m.text}`).join(' | ');
+    const step = Math.max(1, Math.min(3, prog.step || 1));
+
+    if (!content || step === 1) {
+      return {
+        badge: `Unit ${meta?.id || ''}`,
+        info: `Урок Unit ${meta?.id} (${meta?.title} — ${meta?.ru}), Шаг 1 (Правило). Суть: ${content?.essence || ''}. Формула: ${content?.formula || ''}.`,
+        shortcuts: [
+          { label: 'Ещё 4 примера', q: `Дай 4 простых живых примера уровня A2 по Unit ${meta?.id} (${meta?.title}) с переводом на русский и кратким пояснением как строится фраза.` },
+          { label: 'Объясни проще', q: `Объясни правило Unit ${meta?.id} (${meta?.title}) максимально простыми словами и покажи схему +, − и ? на одном глаголе.` },
+          { label: 'С чем путают?', q: `В чём главная разница и с чем чаще всего путают правило Unit ${meta?.id} (${meta?.title})?` },
+          { label: 'Как сказать слово?', q: 'Как естественно сказать по-английски: ' }
+        ]
+      };
+    }
+
+    if (step === 2) {
+      const warmups = content?.warmups || [];
+      const idx = Math.min(prog.warmupIdx || 0, Math.max(0, warmups.length - 1));
+      const promptRu = warmups[idx] || '';
+      const latest = (prog.warmupHistory || [])[idx];
+      const latestInfo = latest
+        ? `Ответ ученика: "${latest.answer || ''}". Как правильно: "${latest.better || ''}". Комментарий: "${latest.feedbackRu || ''}".`
+        : 'Ученик ещё не отправил ответ.';
+      return {
+        badge: `Unit ${meta?.id || ''} · Прогрев`,
+        info: `Урок Unit ${meta?.id} (${meta?.title} — ${meta?.ru}), Шаг 2 (Прогрев ${idx + 1}/${warmups.length}). Формула: ${content?.formula || ''}. Фраза на перевод: "${promptRu}". ${latestInfo}`,
+        shortcuts: [
+          { label: 'Почему здесь ошибка?', q: 'Разбери целиком мой последний ответ и правку ИИ: объясни каждую поправку от начала до конца фразы, не только последнее слово или предложение.' },
+          { label: 'Шпаргалка по правилу', q: `Дай краткую шпаргалку по Unit ${meta?.id} (${meta?.title}) в 3 пунктах с формулой.` },
+          { label: 'Другой вариант', q: 'Подскажи 2 естественных варианта, как можно перевести эту фразу по-другому.' },
+          { label: 'Как сказать слово?', q: 'Как естественно сказать по-английски: ' }
+        ]
+      };
+    }
+
+    const msgs = prog.dialogueMessages || [];
+    const recentMsgs = msgs.slice(-4).map((m) => {
+      const fix = m.correction
+        ? ` [правка ИИ: "${m.correction.original}" -> "${m.correction.better}" | ${m.correction.explanationRu}]`
+        : '';
+      return `${m.role === 'user' ? 'Ученик' : 'Собеседник'}: "${m.text}"${fix}`;
+    }).join('\n');
+    const lastAi = [...msgs].reverse().find((m) => m.role === 'ai');
+    const lastFixMsg = [...msgs].reverse().find((m) => m.role === 'user' && m.correction);
+    const fixBlock = lastFixMsg
+      ? `\nПоследнее сообщение ученика с правкой ПОЛНОСТЬЮ: "${lastFixMsg.text}" -> исправление: "${lastFixMsg.correction.better}" (отмеченный фрагмент: "${lastFixMsg.correction.original}"; причина: ${lastFixMsg.correction.explanationRu})`
+      : '';
+
     return {
       badge: `Unit ${meta?.id || ''}`,
-      info: `Урок Unit ${meta?.id} (${meta?.title} — ${meta?.ru}). Формула: ${content?.formula || ''}. Последние реплики: ${lastMsgs || 'нет'}`,
+      info: `Урок Unit ${meta?.id} (${meta?.title} — ${meta?.ru}), Шаг 3 (Диалог). Формула: ${content?.formula || ''}.\nПоследняя реплика собеседника ПОЛНОСТЬЮ: "${lastAi?.text || 'нет'}"${fixBlock}\nНедавний контекст диалога:\n${recentMsgs || 'нет'}`,
       shortcuts: [
+        { label: 'Перевести фразу', q: 'Переведи ВСЮ последнюю реплику собеседника целиком (все предложения по порядку от начала до конца) и кратко поясни ключевые слова и грамматику.' },
+        { label: 'Почему здесь ошибка?', q: 'Разбери целиком моё последнее сообщение и правку ИИ: объясни ВСЕ изменения по порядку от начала до конца фразы, а не только одно последнее предложение.' },
         { label: 'Шпаргалка по правилу', q: `Дай краткую шпаргалку по Unit ${meta?.id} (${meta?.title}) в 3 пунктах.` },
+        { label: 'Как ответить лучше?', q: 'Подскажи 2 естественных варианта уровня A2, как ответить на всю последнюю реплику собеседника.' },
         { label: 'Как сказать слово?', q: 'Как естественно сказать по-английски: ' },
-        { label: 'Перевести фразу', q: 'Переведи и кратко объясни последнюю фразу собеседника.' },
-        { label: 'Почему здесь ошибка?', q: 'Объясни подробнее последнюю правку в моём ответе.' },
-        { label: 'Как ответить лучше?', q: 'Подскажи 2 естественных варианта, как можно ответить на последнюю реплику.' },
         { label: 'Разница слов', q: 'В чём разница в живой речи между ' }
       ]
     };
@@ -635,7 +681,7 @@ function renderRefreshUnitModal(skipAnim = false) {
   } else if (isReview) {
     statusBadgeHtml = `<span class="row gap-1 muted" style="font-size:12px;"><span class="dot dot-warn"></span>Повтор</span>`;
   } else if (isInProgress) {
-    statusBadgeHtml = `<span class="row gap-1 ice" style="font-size:12px;"><span class="dot dot-ice"></span>Шаг ${prog.step || 1}/4</span>`;
+    statusBadgeHtml = `<span class="row gap-1 ice" style="font-size:12px;"><span class="dot dot-ice"></span>Шаг ${Math.max(1, Math.min(3, prog.step || 1))}/3</span>`;
   }
   return `
     <div class="sheet-backdrop${animCls}" data-action="close-refresh-unit">
@@ -1093,30 +1139,30 @@ export function bindEvents() {
         state.peekVocabEn = null;
         const shouldSetActive = prog.status === 'in_progress' || prog.status === 'review';
         navigate('lesson', { unitId: uid, setActive: shouldSetActive });
-        if (content && (prog.status !== 'new' || (prog.step || 1) === 2)) ensureFreshUnitVocab(uid);
-        if (content && (prog.step || 1) === 4) ensureReviewVocabForDialogue(uid);
+        if (content && prog.status !== 'new') ensureFreshUnitVocab(uid);
+        if (content && Math.max(1, Math.min(3, prog.step || 1)) === 3) ensureReviewVocabForDialogue(uid);
         return;
       }
 
       if (action === 'lesson-step') {
-        const s = Number(el.dataset.step);
+        const s = Math.max(1, Math.min(3, Number(el.dataset.step) || 1));
         const uid = state.activeLessonId;
         const prog = getUnitProgress(uid);
         const content = getUnitContent(uid);
         if (!content) return;
-        const prevStep = prog.step || 1;
+        const prevStep = Math.max(1, Math.min(3, prog.step || 1));
         state.vocabStripExpanded = false;
         state.peekVocabEn = null;
         state.stepTransition = s > prevStep ? 'next' : s < prevStep ? 'prev' : 'none';
         const patch = { step: s };
         if (prog.status === 'new') patch.status = 'in_progress';
-        if (s === 4 && content && (!prog.dialogueMessages || prog.dialogueMessages.length === 0)) {
+        if (s === 3 && content && (!prog.dialogueMessages || prog.dialogueMessages.length === 0)) {
           patch.dialogueMessages = [{ id: `open-${Date.now()}`, role: 'ai', text: content.dialogue.openingLine, ts: Date.now() }];
         }
         await saveUnitProgress(uid, patch);
         window.scrollTo({ top: 0, behavior: 'instant' });
-        if (s === 2) ensureFreshUnitVocab(uid);
-        if (s === 4) ensureReviewVocabForDialogue(uid);
+        if (s === 1 && prog.status !== 'new') ensureFreshUnitVocab(uid);
+        if (s === 3) ensureReviewVocabForDialogue(uid);
         return;
       }
 
@@ -2074,26 +2120,6 @@ export function bindEvents() {
         clearCooldowns();
         await saveMeta({ models: [...state.meta.models, m] });
         showToast('Модель добавлена');
-        return;
-      }
-
-      if (formId === 'step1Form') {
-        const answer = String(new FormData(form).get('answer') || '').trim();
-        if (!answer) return;
-        const uid = state.activeLessonId;
-        const meta = getUnitMeta(uid);
-        const content = getUnitContent(uid);
-        state.busy = true;
-        notify();
-        try {
-          const fb = await evaluateStep1Check(meta, content, answer);
-          chatDrafts[`step1-${uid}`] = '';
-          await saveUnitProgress(uid, { checkAnswer: answer, checkFeedback: fb, status: 'in_progress' });
-          await markEnglishToday();
-        } finally {
-          state.busy = false;
-          notify();
-        }
         return;
       }
 

@@ -23,7 +23,7 @@ export function buildProgressReport() {
 
   const inProgress = allProg
     .filter((u) => u.status === 'in_progress')
-    .map((u) => `Unit ${u.unitId} (шаг ${u.step}/4)`);
+    .map((u) => `Unit ${u.unitId} (шаг ${Math.max(1, Math.min(3, u.step || 1))}/3)`);
 
   const topErrors = (p.recurringErrors || []).slice(0, 12).map((e) => {
     const unitHint = e.relatedUnit ? ` [Unit ${e.relatedUnit}]` : '';

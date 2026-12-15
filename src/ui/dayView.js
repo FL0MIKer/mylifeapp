@@ -345,7 +345,8 @@ export function renderDayView(opts = {}) {
   const unitId = state.meta.activeUnitId || 15;
   const unitMeta = getUnitMeta(unitId) || { id: 15, title: 'I have done' };
   const prog = getUnitProgress(unitId);
-  const pct = Math.min(100, Math.round((prog.step / 4) * 100));
+  const step = Math.max(1, Math.min(3, prog.step || 1));
+  const pct = Math.min(100, Math.round((step / 3) * 100));
   const screenCls = `screen${opts.screenAnim || ''}${opts.animCards ? ' anim-cards' : ''}`;
 
   return `
@@ -365,7 +366,7 @@ export function renderDayView(opts = {}) {
       <section class="glass card-pad">
         <div class="row-between" style="margin-bottom:8px;">
           <span class="glass-pill badge">Красный Мёрфи · Unit ${unitMeta.id}</span>
-          <span class="muted tabular" style="font-size:11.5px;">${prog.step} / 4</span>
+          <span class="muted tabular" style="font-size:11.5px;">${step} / 3</span>
         </div>
         <div class="title-md">${esc(unitMeta.title)}</div>
         <div class="bar-track" style="margin:12px 0 14px;">

@@ -17,7 +17,7 @@ export const DEFAULT_MODELS = [
 ];
 
 export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
-export const APP_VERSION = 'v42';
+export const APP_VERSION = 'v43';
 
 export function normalizeLevelCode(val, fallback = 'A2−') {
   const s = String(val || '').trim();
@@ -55,6 +55,7 @@ const DEFAULT_META = {
   weekAnchorMonday: getMondayTimestamp(new Date()),
   weekAnchorType: 'upper', // 'upper' (верхняя) | 'lower' (нижняя)
   diagnosticDone: false,
+  lessonStepsVersion: 3,
   learnerProfile: {
     grammarLevel: 'A2−',
     vocabLevel: 'B1−',
@@ -163,6 +164,7 @@ export function showToast(message, kind = 'ok', duration = 2600) {
 
 export async function initStore() {
   const savedMeta = await idbGet('meta', 'main');
+  const savedStepsVer = savedMeta ? Number(savedMeta.lessonStepsVersion || 0) : 3;
   if (savedMeta) {
     state.meta = {
       ...structuredClone(DEFAULT_META),
@@ -198,6 +200,20 @@ export async function initStore() {
   }
 
   state.unitProgress = await idbGetAllEntries('unitProgress');
+
+  if (savedStepsVer < 3) {
+    for (const [key, prog] of Object.entries(state.unitProgress || {})) {
+      if (!prog || typeof prog !== 'object') continue;
+      const oldStep = Number(prog.step || 1);
+      const nextStep = Math.max(1, Math.min(3, oldStep > 1 ? oldStep - 1 : 1));
+      if (prog.step !== nextStep) {
+        state.unitProgress[key] = { ...prog, step: nextStep };
+        await idbSet('unitProgress', key, state.unitProgress[key]);
+      }
+    }
+    state.meta.lessonStepsVersion = 3;
+    await idbSet('meta', 'main', state.meta);
+  }
 
   const schedMap = await idbGetAllEntries('schedule');
   const schedList = Object.values(schedMap);
@@ -416,7 +432,12 @@ export async function resetDefaultSchedule() {
 // Unit Progress helpers
 export function getUnitProgress(unitId) {
   const key = String(unitId);
-  return state.unitProgress[key] || {
+  const existing = state.unitProgress[key];
+  if (existing) {
+    const clampedStep = Math.max(1, Math.min(3, Number(existing.step || 1)));
+    return clampedStep !== existing.step ? { ...existing, step: clampedStep } : existing;
+  }
+  return {
     unitId: Number(unitId),
     status: 'new', // 'new' | 'in_progress' | 'mastered' | 'review'
     step: 1,

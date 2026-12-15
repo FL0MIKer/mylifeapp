@@ -282,10 +282,10 @@ textarea.field::placeholder {
   text-overflow: ellipsis;
 }
 
-/* Lesson 4-step bar */
+/* Lesson 3-step bar */
 .step-bars {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
 .step-bar-btn {
@@ -688,4 +688,29 @@ textarea.field::placeholder {
 
 .vocab-grid-item.is-review {
   border-color: rgba(223, 192, 138, 0.3);
+}
+
+.rule-builder-row,
+.rule-example-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.rule-sign {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  background: var(--ice-bg);
+  border: 1px solid var(--ice-border);
+  color: var(--ice);
+  flex-shrink: 0;
 }

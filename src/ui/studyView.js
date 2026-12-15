@@ -33,7 +33,7 @@ function renderCourseTab() {
           } else if (prog.status === 'review') {
             statusHtml = `<span class="row gap-1 muted" style="font-size:11.5px;"><span class="dot dot-warn"></span>Повтор</span>`;
           } else if (prog.status === 'in_progress') {
-            statusHtml = `<span class="row gap-1 ice" style="font-size:11.5px;"><span class="dot dot-ice"></span>Шаг ${prog.step}/4</span>`;
+            statusHtml = `<span class="row gap-1 ice" style="font-size:11.5px;"><span class="dot dot-ice"></span>Шаг ${Math.max(1, Math.min(3, prog.step || 1))}/3</span>`;
           } else {
             statusHtml = `<span class="dim" style="font-size:11.5px;">${esc(u.ru)}</span>`;
           }

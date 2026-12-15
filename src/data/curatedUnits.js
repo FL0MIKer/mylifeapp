@@ -1,11 +1,52 @@
-// Выверенный стартовый пул из 18 ключевых юнитов Красного Мёрфи (A1–A2)
+// Выверенный стартовый пул из 23 ключевых юнитов Красного Мёрфи (A1–A2)
 // Обновление пула по отчёту пользователя происходит в этом файле (прогресс в IndexedDB не затрагивается)
 
 export const CURATED_UNITS = {
   1: {
-    checkPromptRu: 'Он сегодня не на паре, он дома.',
     essence: 'В русском связка «есть» опускается, в английском без am / is / are предложение ломается.',
     formula: 'I am · he/she/it is · you/we/they are',
+    builders: [
+      {
+        sign: '+',
+        pattern: "I'm / he's / she's / it's / we're / they're + кто / какой / где",
+        en: "I'm ready, and my phone is on the desk.",
+        ru: 'Я готов, а мой телефон на столе.'
+      },
+      {
+        sign: '−',
+        pattern: "I'm not · isn't · aren't + ...",
+        en: "He isn't busy right now.",
+        ru: 'Он сейчас не занят.'
+      },
+      {
+        sign: '?',
+        pattern: 'Am / Is / Are + подлежащее + ...?',
+        en: 'Are you tired after the workout?',
+        ru: 'Ты устал после тренировки?'
+      }
+    ],
+    examples: [
+      {
+        en: "The coffee shop isn't open yet.",
+        ru: 'Кофейня ещё не открыта.',
+        note: 'состояние объекта — нужно is / isn’t'
+      },
+      {
+        en: "We're late for the movie, let's hurry.",
+        ru: 'Мы опаздываем в кино, давай быстрее.',
+        note: '«опаздывать» = be late'
+      },
+      {
+        en: "It's pretty cold outside today.",
+        ru: 'Сегодня на улице довольно холодно.',
+        note: 'о погоде всегда It is'
+      },
+      {
+        en: 'My headphones are in my backpack.',
+        ru: 'Мои наушники в рюкзаке.',
+        note: 'место предмета — are для мн.ч.'
+      }
+    ],
     contrast: {
       bad: 'He not at the lecture today, he at home.',
       good: "He isn't at the lecture today, he's at home.",
@@ -30,9 +71,45 @@ export const CURATED_UNITS = {
   },
 
   2: {
-    checkPromptRu: 'Ты сейчас в кампусе или ещё дома?',
     essence: 'В вопросах с am / is / are глагол просто выносится вперёд. Главное — НЕ использовать Are/Is с глаголами действия (know, go, like).',
     formula: '(Wh-слово) + Am / Is / Are + Подлежащее + ...? (БЕЗ глагола действия!)',
+    builders: [
+      {
+        sign: '?',
+        pattern: 'Am / Is / Are + подлежащее + какой / где?',
+        en: 'Is your laptop heavy?',
+        ru: 'Твой ноутбук тяжёлый?'
+      },
+      {
+        sign: 'Wh?',
+        pattern: 'Where / Why / How / What + is / are + подлежащее?',
+        en: 'Where is the nearest metro station?',
+        ru: 'Где ближайшая станция метро?'
+      },
+      {
+        sign: '!',
+        pattern: 'Короткий ответ: Yes, I am · No, he isn’t (НЕ Yes, I’m!)',
+        en: 'Are you free? — Yes, I am.',
+        ru: 'Ты свободен? — Да.'
+      }
+    ],
+    examples: [
+      {
+        en: 'How much is a monthly gym pass?',
+        ru: 'Сколько стоит месячный абонемент в зал?',
+        note: 'вопрос о цене через is'
+      },
+      {
+        en: 'Why are the streets so empty today?',
+        ru: 'Почему улицы сегодня такие пустые?',
+        note: 'прилагательное empty — значит are'
+      },
+      {
+        en: 'Are your friends at the cafe already?',
+        ru: 'Твои друзья уже в кафе?',
+        note: 'вопрос о месте без действия'
+      }
+    ],
     contrast: {
       bad: 'Are you know what is next a class? / Are your friends on workout?',
       good: 'Is the next class physics? / Are your friends at the gym today?',
@@ -57,9 +134,50 @@ export const CURATED_UNITS = {
   },
 
   3: {
-    checkPromptRu: 'Сейчас еду в метро на математику, скоро буду.',
     essence: 'Present Continuous описывает то, что происходит прямо в момент речи или в текущий временный период.',
     formula: 'am / is / are + V-ing',
+    builders: [
+      {
+        sign: '+',
+        pattern: "I'm / he's / we're + V-ing",
+        en: "I'm walking home right now.",
+        ru: 'Я сейчас иду домой пешком.'
+      },
+      {
+        sign: '−',
+        pattern: "I'm not / isn't / aren't + V-ing",
+        en: "She isn't working today.",
+        ru: 'Она сегодня не работает.'
+      },
+      {
+        sign: '?',
+        pattern: '(Wh-) + am / is / are + кто + V-ing?',
+        en: 'What are you listening to?',
+        ru: 'Что ты слушаешь?'
+      }
+    ],
+    examples: [
+      {
+        en: "Wait a second, I'm putting on my jacket.",
+        ru: 'Подожди секунду, я надеваю куртку.',
+        note: 'действие прямо сейчас'
+      },
+      {
+        en: "I'm reading a great sci-fi book this week.",
+        ru: 'На этой неделе я читаю классную фантастику.',
+        note: 'временный процесс сейчас'
+      },
+      {
+        en: "Why aren't you eating? Are you okay?",
+        ru: 'Почему ты не ешь? Всё нормально?',
+        note: 'отрицательный вопрос сейчас'
+      },
+      {
+        en: "They're fixing the road near my house.",
+        ru: 'Они чинят дорогу рядом с моим домом.',
+        note: 'идёт ремонт в эти дни'
+      }
+    ],
     contrast: {
       bad: 'I go on the metro to math class right now.',
       good: "I'm taking the metro to math class right now.",
@@ -84,9 +202,45 @@ export const CURATED_UNITS = {
   },
 
   5: {
-    checkPromptRu: 'Мой сосед по группе обычно ходит в зал вечером, но он не любит бегать.',
     essence: 'Present Simple — для регулярных привычек, расписания и постоянных фактов. Главная ловушка — окончание -s для he/she/it.',
     formula: 'I/you/we/they + V · he/she/it + V-s · don’t / doesn’t',
+    builders: [
+      {
+        sign: '+',
+        pattern: 'I/you/we/they + V1 · he/she/it + V-s/-es',
+        en: 'He wakes up at seven on weekdays.',
+        ru: 'По будням он просыпается в семь.'
+      },
+      {
+        sign: '−',
+        pattern: "don't / doesn't + чистый глагол V1 (без -s!)",
+        en: "She doesn't drink sweet tea.",
+        ru: 'Она не пьёт сладкий чай.'
+      },
+      {
+        sign: '?',
+        pattern: 'Do / Does + кто + чистый глагол V1?',
+        en: 'Does the bus stop near your street?',
+        ru: 'Автобус останавливается рядом с твоей улицей?'
+      }
+    ],
+    examples: [
+      {
+        en: 'I usually check my messages in the morning.',
+        ru: 'Обычно я проверяю сообщения утром.',
+        note: 'привычка, маркер usually'
+      },
+      {
+        en: 'This laptop runs very fast even in games.',
+        ru: 'Этот ноутбук работает очень быстро даже в играх.',
+        note: 'it → окончание -s'
+      },
+      {
+        en: 'The train leaves at 8:15 every morning.',
+        ru: 'Поезд отходит в 8:15 каждое утро.',
+        note: 'постоянное расписание'
+      }
+    ],
     contrast: {
       bad: 'My classmate usually go to the gym, but he don’t like running.',
       good: "My classmate usually goes to the gym, but he doesn't like running.",
@@ -111,9 +265,45 @@ export const CURATED_UNITS = {
   },
 
   6: {
-    checkPromptRu: 'Мой друг обычно не пьёт кофе по утрам и не ходит в зал по понедельникам.',
     essence: 'Отрицание в Present Simple строится строго через don’t / doesn’t + ЧИСТЫЙ глагол (V1). После don’t/doesn’t НИКОГДА не ставится to и нет окончания -s.',
     formula: "I/you/we/they + don't + V1 · he/she/it + doesn't + V1 (БЕЗ to и БЕЗ -s!)",
+    builders: [
+      {
+        sign: 'I/we/they',
+        pattern: "подлежащее + don't + V1 (голый глагол)",
+        en: "I don't play video games late at night.",
+        ru: 'Я не играю в видеоигры поздно ночью.'
+      },
+      {
+        sign: 'he/she/it',
+        pattern: "he/she/it + doesn't + V1 (буква -s ушла в doesn't!)",
+        en: "My brother doesn't eat spicy food.",
+        ru: 'Мой брат не ест острую еду.'
+      },
+      {
+        sign: 'Ловушка',
+        pattern: "После don't / doesn't — БЕЗ частицы to!",
+        en: "We don't need to rush today.",
+        ru: 'Нам не нужно сегодня спешить (to стоит только ПЕРЕД вторым глаголом rush).'
+      }
+    ],
+    examples: [
+      {
+        en: "I don't drink coffee after 5 pm.",
+        ru: 'Я не пью кофе после пяти вечера.',
+        note: 'сразу don’t drink, без to'
+      },
+      {
+        en: "He doesn't drive — he prefers the metro.",
+        ru: 'Он не водит машину — предпочитает метро.',
+        note: 'doesn’t + чистый drive'
+      },
+      {
+        en: "This cafe doesn't accept cash, only cards.",
+        ru: 'Это кафе не принимает наличные, только карты.',
+        note: 'ед.ч. (it) → doesn’t'
+      }
+    ],
     contrast: {
       bad: "I don't to go to the gym on Mondays. / He doesn't drinks coffee.",
       good: "I don't go to the gym on Mondays. / He doesn't drink coffee.",
@@ -138,9 +328,45 @@ export const CURATED_UNITS = {
   },
 
   7: {
-    checkPromptRu: 'Ты знаешь, какая у нас следующая пара, и во сколько она начинается?',
     essence: 'Главный переключатель английского: если в вопросе есть действие (know, go, study, play) — начинай с Do / Does, а НЕ с Are / Is.',
     formula: '(Wh-слово) + Do / Does + Подлежащее + V1? (БЕЗ to и БЕЗ -s!)',
+    builders: [
+      {
+        sign: 'Do',
+        pattern: 'Do + I/you/we/they + V1?',
+        en: 'Do you live far from the center?',
+        ru: 'Ты далеко живёшь от центра?'
+      },
+      {
+        sign: 'Does',
+        pattern: 'Does + he/she/it + V1 (чистый глагол!)?',
+        en: 'Does your friend work on Saturdays?',
+        ru: 'Твой друг работает по субботам?'
+      },
+      {
+        sign: 'Wh?',
+        pattern: 'What / Where / When / How often + do / does + кто + V1?',
+        en: 'How often do you watch movies?',
+        ru: 'Как часто ты смотришь фильмы?'
+      }
+    ],
+    examples: [
+      {
+        en: 'Do you know this song?',
+        ru: 'Ты знаешь эту песню?',
+        note: 'know — действие → строго Do (не Are!)'
+      },
+      {
+        en: 'What time does the supermarket close?',
+        ru: 'Во сколько закрывается супермаркет?',
+        note: 'супермаркет = it → does + close'
+      },
+      {
+        en: 'Where do you usually buy headphones?',
+        ru: 'Где ты обычно покупаешь наушники?',
+        note: 'слово Where перед do'
+      }
+    ],
     contrast: {
       bad: 'Are you know what is my next a class?',
       good: 'Do you know what our next class is?',
@@ -165,9 +391,45 @@ export const CURATED_UNITS = {
   },
 
   8: {
-    checkPromptRu: 'Обычно я езжу на метро, но сегодня иду пешком.',
     essence: 'Главный контраст настоящего времени: постоянная привычка (Simple) против того, что происходит именно сегодня/сейчас (Continuous).',
     formula: 'Usually I do (факт/привычка) vs Today I’m doing (сейчас/временно)',
+    builders: [
+      {
+        sign: 'Привычка',
+        pattern: 'I do / he does (usually, always, every day)',
+        en: 'Usually I cook dinner at home.',
+        ru: 'Обычно я готовлю ужин дома.'
+      },
+      {
+        sign: 'Сейчас',
+        pattern: "I'm doing / he's doing (now, today, this week)",
+        en: "Today I'm ordering pizza instead.",
+        ru: 'Но сегодня я заказываю пиццу.'
+      },
+      {
+        sign: 'Исключения',
+        pattern: 'know, want, need, understand, like — БЕЗ -ing!',
+        en: "I understand what you're saying now.",
+        ru: 'Я понимаю, что ты сейчас говоришь.'
+      }
+    ],
+    examples: [
+      {
+        en: "Normally she wears glasses, but today she's wearing contacts.",
+        ru: 'Обычно она носит очки, но сегодня она в линзах.',
+        note: 'контраст: обычно vs сегодня'
+      },
+      {
+        en: "Do you want coffee, or are you drinking tea right now?",
+        ru: 'Хочешь кофе, или ты сейчас пьёшь чай?',
+        note: 'want без -ing, drink в процессе'
+      },
+      {
+        en: "I work in an office, but this month I'm working from home.",
+        ru: 'Я работаю в офисе, но в этом месяце работаю из дома.',
+        note: 'временная перемена this month'
+      }
+    ],
     contrast: {
       bad: 'Usually I am taking the metro, but today I walk.',
       good: "Usually I take the metro, but today I'm walking.",
@@ -192,9 +454,45 @@ export const CURATED_UNITS = {
   },
 
   11: {
-    checkPromptRu: 'Вчера я не пошёл в зал, потому что было много пар.',
     essence: 'Past Simple — для завершённых событий в прошлом (yesterday, last week). После didn’t и Did глагол всегда чистый V1 — без -ed и БЕЗ частицы to.',
     formula: 'V-ed / V2 · didn’t + V1 (БЕЗ to!) · Did + S + V1?',
+    builders: [
+      {
+        sign: '+',
+        pattern: 'Подлежащее + V-ed (правильные) или V2 (неправильные)',
+        en: 'We watched a new series and went to sleep late.',
+        ru: 'Мы посмотрели новый сериал и поздно легли спать.'
+      },
+      {
+        sign: '−',
+        pattern: "Подлежащее + didn't + V1 (голый глагол, БЕЗ -ed и БЕЗ to)",
+        en: "I didn't buy new sneakers yesterday.",
+        ru: 'Вчера я не купил новые кроссовки.'
+      },
+      {
+        sign: '?',
+        pattern: '(Wh-) + Did + подлежащее + V1?',
+        en: 'What did you do on Sunday?',
+        ru: 'Что ты делал в воскресенье?'
+      }
+    ],
+    examples: [
+      {
+        en: 'I missed the bus and arrived ten minutes late.',
+        ru: 'Я пропустил автобус и приехал на 10 минут позже.',
+        note: 'правильные глаголы с -ed'
+      },
+      {
+        en: 'She gave me her old charger because mine broke.',
+        ru: 'Она отдала мне свою старую зарядку, потому что моя сломалась.',
+        note: 'неправильные V2: give→gave, break→broke'
+      },
+      {
+        en: "They didn't have enough time to finish the game.",
+        ru: 'У них не хватило времени доиграть матч.',
+        note: 'после didn’t → have (не had!)'
+      }
+    ],
     contrast: {
       bad: "Yesterday I didn't to go / didn't visit to the gym, because it was a lot of classes.",
       good: "Yesterday I didn't go to the gym because there were a lot of classes.",
@@ -219,9 +517,45 @@ export const CURATED_UNITS = {
   },
 
   13: {
-    checkPromptRu: 'Когда ты позвонил, я как раз разбирался с аналитической геометрией.',
     essence: 'Past Continuous показывает длительный фон в прошлом, на который часто накладывается короткое событие в Past Simple.',
     formula: 'was / were + V-ing',
+    builders: [
+      {
+        sign: '+',
+        pattern: 'I/he/she/it was + V-ing · you/we/they were + V-ing',
+        en: 'At 8 pm I was making dinner.',
+        ru: 'В 8 вечера я готовил ужин.'
+      },
+      {
+        sign: '−',
+        pattern: "wasn't / weren't + V-ing",
+        en: "We weren't sleeping when you knocked.",
+        ru: 'Мы не спали, когда ты постучал.'
+      },
+      {
+        sign: 'Фон + факт',
+        pattern: 'was/were + V-ing (долго) + when + V2 (коротко)',
+        en: 'I was walking home when it started to rain.',
+        ru: 'Я шёл домой, когда пошёл дождь.'
+      }
+    ],
+    examples: [
+      {
+        en: 'Sorry I missed your call — I was taking a shower.',
+        ru: 'Извини, что пропустил звонок — я был в душе.',
+        note: 'фон в момент звонка'
+      },
+      {
+        en: 'What were you doing around 10 pm yesterday?',
+        ru: 'Что ты делал вчера около десяти вечера?',
+        note: 'процесс в точный час в прошлом'
+      },
+      {
+        en: 'While my friend was driving, I was picking the music.',
+        ru: 'Пока друг вёл машину, я выбирал музыку.',
+        note: 'два длительных процесса вместе'
+      }
+    ],
     contrast: {
       bad: 'When you called, I studied analytical geometry.',
       good: 'When you called, I was studying analytical geometry.',
@@ -246,17 +580,59 @@ export const CURATED_UNITS = {
   },
 
   15: {
-    checkPromptRu: 'Я потерял пропуск в универ, не могу пройти через турникет.',
-    essence: 'Present Perfect связывает прошлое действие с результатом прямо сейчас. Важно не КОГДА это было, а ЧТО изменилось сейчас.',
-    formula: 'have / has + V3',
+    essence: 'Present Perfect связывает прошлое действие с результатом прямо сейчас. Важно не КОГДА это случилось, а ЧТО изменилось к этому моменту.',
+    formula: "have / has + V3 (3-я форма глагола)",
+    builders: [
+      {
+        sign: '+',
+        pattern: "I/you/we/they + have ('ve) + V3 · he/she/it + has ('s) + V3",
+        en: "I've fixed my headphones, so they work now.",
+        ru: 'Я починил наушники, теперь они работают (вот результат сейчас).'
+      },
+      {
+        sign: '−',
+        pattern: "haven't / hasn't + V3",
+        en: "He hasn't replied to my message.",
+        ru: 'Он пока не ответил на моё сообщение.'
+      },
+      {
+        sign: '?',
+        pattern: '(Wh-) + Have / Has + подлежащее + V3?',
+        en: 'Have you seen my charger anywhere?',
+        ru: 'Ты нигде не видел мою зарядку?'
+      }
+    ],
+    examples: [
+      {
+        en: "I've cleaned my room, so now I can relax.",
+        ru: 'Я убрался в комнате, так что теперь могу отдохнуть.',
+        note: 'правильный глагол clean + -ed; важен результат'
+      },
+      {
+        en: "Look, someone has broken the glass on this door.",
+        ru: 'Смотри, кто-то разбил стекло в этой двери.',
+        note: 'break → broke → broken (V3); видим итог сейчас'
+      },
+      {
+        en: "My friend has bought a new bike — let's check it out.",
+        ru: 'Мой друг купил новый велосипед — пошли посмотрим.',
+        note: 'he = has; buy → bought (V3)'
+      },
+      {
+        en: "We haven't decided where to eat tonight.",
+        ru: 'Мы ещё не решили, где поедим сегодня вечером.',
+        note: 'отрицание haven’t + decided'
+      }
+    ],
     contrast: {
       bad: "I lost my university pass, so I can't get in.",
       good: "I've lost my university pass, so I can't get in.",
       why: 'Пропуска нет прямо сейчас — в фокусе текущий результат, а не момент потери.'
     },
     points: [
-      'Если важно «что сейчас имеем в итоге» — have/has + V3.',
-      'Не ставь с Present Perfect точное время в прошлом (нельзя «I’ve done it yesterday»).'
+      'Что такое V3: у правильных глаголов просто -ed (finish → finished, clean → cleaned), а у неправильных берём 3-ю форму (do → done, see → seen, lose → lost, go → gone, eat → eaten, break → broken).',
+      'Если важен результат сейчас («починил, потерял, уже сделал») — have/has + V3.',
+      'С Present Perfect НЕ ставь точное закрытое время в прошлом (нельзя «I’ve done it yesterday» — со словом yesterday нужен Past Simple: I did it yesterday).'
     ],
     warmups: [
       'Я наконец-то починил ноутбук, теперь он работает быстро.',
@@ -273,17 +649,58 @@ export const CURATED_UNITS = {
   },
 
   16: {
-    checkPromptRu: 'Я ещё не доделал первую часть, но уже посмотрел две лекции.',
-    essence: 'Три главных спутника Present Perfect: just (только что), already (уже раньше ожидаемого), yet (ещё не / уже? в отрицании и вопросе).',
-    formula: 'have just/already + V3 · haven’t + V3 ... yet · Have you + V3 ... yet?',
+    essence: 'Три главных слова-спутника Present Perfect показывают свежий результат: just (только что), already (уже), yet (ещё не / уже? в конце фразы).',
+    formula: "have/has + just / already + V3 · haven't + V3 ... yet · Have you + V3 ... yet?",
+    builders: [
+      {
+        sign: 'just',
+        pattern: "have / has + just + V3 (just стоит ПЕРЕД V3)",
+        en: "I've just arrived home.",
+        ru: 'Я только что пришёл домой.'
+      },
+      {
+        sign: 'already',
+        pattern: "have / has + already + V3 (уже, раньше чем думали)",
+        en: "She's already watched that movie twice.",
+        ru: 'Она уже дважды смотрела этот фильм.'
+      },
+      {
+        sign: 'yet',
+        pattern: "haven't/hasn't + V3 ... yet · Have/Has + кто + V3 ... yet? (всегда В КОНЦЕ)",
+        en: "Have you ordered the food yet? — No, I haven't chosen yet.",
+        ru: 'Ты уже заказал еду? — Нет, ещё не выбрал.'
+      }
+    ],
+    examples: [
+      {
+        en: "Don't worry, I've already sent the file.",
+        ru: 'Не переживай, я уже отправил файл.',
+        note: 'утверждение → already перед sent'
+      },
+      {
+        en: "Wait a minute, he's just stepped outside.",
+        ru: 'Подожди минутку, он только что вышел на улицу.',
+        note: 'he’s = he has (just)'
+      },
+      {
+        en: "I haven't checked my email yet today.",
+        ru: 'Я сегодня ещё не проверял почту.',
+        note: 'отрицание + yet ближе к концу'
+      },
+      {
+        en: 'Has the match started yet?',
+        ru: 'Матч уже начался?',
+        note: 'в вопросе «уже?» = yet в конце'
+      }
+    ],
     contrast: {
       bad: "I didn't finish the first part yet.",
       good: "I haven't finished the first part yet.",
       why: 'С yet («ещё не») действие тянется к настоящему моменту — стандартно используется Present Perfect.'
     },
     points: [
-      'just и already стоят между have и глаголом: I’ve already sent it.',
-      'yet почти всегда стоит в самом конце отрицания или вопроса.'
+      'just и already стоят посередине — между have/has и V3: I’ve already sent it.',
+      'yet работает только в «−» («ещё не») и в «?» («уже?»), и ставится в конце предложения.'
     ],
     warmups: [
       'Я только что вышел из метро, буду через пять минут.',
@@ -300,17 +717,58 @@ export const CURATED_UNITS = {
   },
 
   18: {
-    checkPromptRu: 'Я учусь в этом университете уже два месяца.',
-    essence: 'Если действие началось в прошлом и ВСЁ ЕЩЁ длится сейчас, в английском нельзя использовать Present Simple — нужен Present Perfect.',
-    formula: 'have / has + V3 / been + ... + for (период) / since (точка старта)',
+    essence: 'Если действие началось в прошлом и ВСЁ ЕЩЁ продолжается сейчас, в английском НЕ используют Present Simple — нужен Present Perfect (have/has + V3 / been).',
+    formula: 'have / has + V3 / been + ... + for (сколько по времени) / since (с какого момента)',
+    builders: [
+      {
+        sign: 'for',
+        pattern: 'have / has + V3 + ... + for + ОТРЕЗОК времени',
+        en: "I've lived in Moscow for two months.",
+        ru: 'Я живу в Москве уже два месяца (и всё ещё живу!).'
+      },
+      {
+        sign: 'since',
+        pattern: 'have / has + V3 + ... + since + ТОЧКА старта в прошлом',
+        en: "We've known each other since September.",
+        ru: 'Мы знакомы с сентября (знакомство началось в сентябре).'
+      },
+      {
+        sign: 'How long?',
+        pattern: 'How long + have / has + подлежащее + V3 / been...?',
+        en: 'How long have you had this phone?',
+        ru: 'Как давно у тебя этот телефон?'
+      }
+    ],
+    examples: [
+      {
+        en: "She's worked at this company for three years.",
+        ru: 'Она работает в этой компании уже три года.',
+        note: '3 года — отрезок → for'
+      },
+      {
+        en: "I haven't seen Max since last Friday.",
+        ru: 'Я не видел Макса с прошлой пятницы.',
+        note: 'прошлая пятница — старт → since'
+      },
+      {
+        en: "They've been best friends since school.",
+        ru: 'Они лучшие друзья со школы.',
+        note: 'для глагола be ставим been'
+      },
+      {
+        en: 'How long have you been in the gym today?',
+        ru: 'Сколько ты уже в зале сегодня?',
+        note: 'вопрос про длительность до сейчас'
+      }
+    ],
     contrast: {
       bad: 'I study at this university for two months already.',
       good: 'I have studied at this university for two months.',
-      why: 'Русское «учусь уже...» в английском всегда требует Perfect, если указана длительность.'
+      why: 'Русское «учусь уже...» в английском всегда требует Perfect, если указана длительность до настоящего момента.'
     },
     points: [
-      'for = отрезок времени (for three weeks, for two years).',
-      'since = момент начала (since September, since Monday, since 2024).'
+      'for = сколько времени прошло (for 10 minutes, for two weeks, for a long time).',
+      'since = с какой точки всё началось (since Monday, since September, since 2024).'
     ],
     warmups: [
       'Я хожу в этот зал уже полгода.',
@@ -327,17 +785,58 @@ export const CURATED_UNITS = {
   },
 
   20: {
-    checkPromptRu: 'На этой неделе я был в зале три раза, а на прошлой неделе вообще не ходил.',
-    essence: 'Открытый период (today, this week, ever) — Present Perfect. Закрытый законченный период (yesterday, last week, in 2023) — Past Simple.',
-    formula: 'Finished time → Past Simple · Unfinished time / no time → Present Perfect',
+    essence: 'Главное правило выбора времени: открытый период или сам факт опыта (без точного «когда») — Present Perfect; закрытый период в прошлом (yesterday, last week) — Past Simple.',
+    formula: 'Закрытое время → Past Simple (V2/did) · Открытое время / опыт → Present Perfect (have/has + V3)',
+    builders: [
+      {
+        sign: 'Открыто',
+        pattern: 'today / this week / recently / ever / never → have/has + V3',
+        en: "I've been to the gym twice this week.",
+        ru: 'На этой неделе я был в зале дважды (неделя ещё идёт!).'
+      },
+      {
+        sign: 'Закрыто',
+        pattern: 'yesterday / last week / in 2023 / two days ago → V2 / didn’t + V1',
+        en: 'Last week I went to the gym three times.',
+        ru: 'На прошлой неделе я сходил в зал трижды (неделя уже закрыта).'
+      },
+      {
+        sign: 'Диалог',
+        pattern: 'Вопрос про опыт: Have you ever...? → детали: When/Where did you...?',
+        en: 'Have you ever been to Sochi? — Yes, I went there in 2022.',
+        ru: 'Ты когда-нибудь был в Сочи? — Да, я ездил туда в 2022.'
+      }
+    ],
+    examples: [
+      {
+        en: "Have you seen the new Batman movie? — Yes, I saw it last weekend.",
+        ru: 'Видел нового Бэтмена? — Да, я посмотрел его на прошлых выходных.',
+        note: 'опыт → PP; точное время → PS'
+      },
+      {
+        en: "I haven't drunk any coffee today.",
+        ru: 'Сегодня я ещё не пил кофе.',
+        note: 'сегодня ещё не закончилось → PP'
+      },
+      {
+        en: 'When did you buy those headphones?',
+        ru: 'Когда ты купил эти наушники?',
+        note: 'вопрос When всегда про момент → Past Simple'
+      },
+      {
+        en: "He broke his phone last month, so he's bought a new one.",
+        ru: 'В прошлом месяце он разбил телефон, поэтому купил новый.',
+        note: 'last month (PS) → результат сейчас (PP)'
+      }
+    ],
     contrast: {
       bad: 'Last week I have been to the gym twice.',
       good: 'Last week I went to the gym twice.',
       why: 'Last week уже закончилась — время закрыто, значит только Past Simple.'
     },
     points: [
-      'Неделя ещё не кончилась → This week I’ve trained twice.',
-      'Сразу после вопроса Have you ever...? детали («когда, где») переходят в Past Simple.'
+      'С вопросом When...? и словами yesterday / last ... / ... ago всегда используй Past Simple.',
+      'Слова today, this morning, this week требуют Perfect, если этот период ещё не закончился.'
     ],
     warmups: [
       'Я никогда не был в Лондоне, но прошлым летом ездил в Питер.',
@@ -354,9 +853,50 @@ export const CURATED_UNITS = {
   },
 
   21: {
-    checkPromptRu: 'Эту аудиторию обычно закрывают после шести.',
-    essence: 'Пассивный залог нужен, когда важнее сам объект или результат, а не кто именно выполняет действие.',
-    formula: 'am / is / are / was / were + V3',
+    essence: 'Пассивный залог нужен, когда важнее сам предмет или результат, а не кто именно выполняет действие.',
+    formula: 'am / is / are (сейчас) или was / were (в прошлом) + V3',
+    builders: [
+      {
+        sign: 'Наст.',
+        pattern: 'предмет + am / is / are + V3',
+        en: 'This room is cleaned every evening.',
+        ru: 'Эту комнату убирают каждый вечер.'
+      },
+      {
+        sign: 'Прошл.',
+        pattern: 'предмет + was / were + V3',
+        en: 'My bike was stolen last summer.',
+        ru: 'Мой велосипед украли прошлым летом.'
+      },
+      {
+        sign: '− / ?',
+        pattern: "isn't / wasn't + V3 · Is / Was / Were + предмет + V3?",
+        en: 'When was this bridge built?',
+        ru: 'Когда построили этот мост?'
+      }
+    ],
+    examples: [
+      {
+        en: 'English is spoken in a lot of countries.',
+        ru: 'На английском говорят во многих странах.',
+        note: 'регулярный факт сейчас — is + V3'
+      },
+      {
+        en: 'These shoes were made in Italy.',
+        ru: 'Эти ботинки были сделаны в Италии.',
+        note: 'shoes (мн.ч.) + прошлое → were made'
+      },
+      {
+        en: "We weren't invited to that party.",
+        ru: 'Нас не пригласили на ту вечеринку.',
+        note: '«нас пригласили» = we were invited'
+      },
+      {
+        en: 'Is breakfast included in the hotel price?',
+        ru: 'Завтрак включён в стоимость отеля?',
+        note: 'вопрос в пассиве'
+      }
+    ],
     contrast: {
       bad: 'This room usually closes by the staff after six.',
       good: 'This room is usually closed after six.',
@@ -364,7 +904,7 @@ export const CURATED_UNITS = {
     },
     points: [
       'Русские безличные фразы («говорят», «проводят», «сделали») часто переводятся пассивом.',
-      'Исполнитель вводится через by только если он действительно важен.'
+      'Исполнитель вводится через by только если он действительно важен (was written by Pushkin).'
     ],
     warmups: [
       'Лабораторные работы проверяют каждую пятницу.',
@@ -381,9 +921,45 @@ export const CURATED_UNITS = {
   },
 
   26: {
-    checkPromptRu: 'После пар я собираюсь пойти в зал, а вечером разберусь с информатикой.',
     essence: 'be going to — для уже принятых планов на ближайшее будущее. Главная ловушка — нельзя забывать am / is / are перед going to!',
     formula: "I'm / he's / we're + going to + V1 (НЕ I going to!)",
+    builders: [
+      {
+        sign: '+',
+        pattern: "I'm / he's / she's / we're / they're + going to + V1",
+        en: "I'm going to watch a game tonight.",
+        ru: 'Сегодня вечером я собираюсь посмотреть матч.'
+      },
+      {
+        sign: '−',
+        pattern: "I'm not / isn't / aren't + going to + V1",
+        en: "I'm not going to stay up too late.",
+        ru: 'Я не собираюсь засиживаться допоздна.'
+      },
+      {
+        sign: '?',
+        pattern: '(Wh-) + am / is / are + кто + going to + V1?',
+        en: 'What are you going to do this weekend?',
+        ru: 'Что ты собираешься делать на этих выходных?'
+      }
+    ],
+    examples: [
+      {
+        en: "We're going to meet near the cafe at seven.",
+        ru: 'Мы собираемся встретиться у кафе в семь.',
+        note: 'запланированная встреча'
+      },
+      {
+        en: 'Look at those dark clouds — it’s going to rain.',
+        ru: 'Посмотри на эти тучи — сейчас пойдёт дождь.',
+        note: 'очевидный прогноз по признакам'
+      },
+      {
+        en: "Are you going to buy that new keyboard?",
+        ru: 'Ты собираешься покупать ту новую клавиатуру?',
+        note: 'вопрос о намерении'
+      }
+    ],
     contrast: {
       bad: 'I going to visit to the workout after classes.',
       good: "I'm going to go to the gym after classes.",
@@ -408,9 +984,45 @@ export const CURATED_UNITS = {
   },
 
   29: {
-    checkPromptRu: 'Может быть, я задержусь в вузе, поэтому не жди меня.',
     essence: 'might — самый естественный и короткий способ сказать «возможно / может быть» вместо тяжёлого «maybe I will».',
-    formula: 'subject + might (not) + V1',
+    formula: 'подлежащее + might (not) + V1',
+    builders: [
+      {
+        sign: '+',
+        pattern: 'подлежащее + might + чистый глагол V1',
+        en: 'I might order sushi tonight.',
+        ru: 'Возможно, закажу сегодня роллы.'
+      },
+      {
+        sign: '−',
+        pattern: 'подлежащее + might not + V1',
+        en: 'He might not come to the party.',
+        ru: 'Он, возможно, не придёт на вечеринку.'
+      },
+      {
+        sign: 'Важно',
+        pattern: 'БЕЗ to и БЕЗ -s после might (для любого лица одинаково!)',
+        en: 'She might call us after six.',
+        ru: 'Она, может быть, позвонит нам после шести.'
+      }
+    ],
+    examples: [
+      {
+        en: 'Take an umbrella — it might rain later.',
+        ru: 'Возьми зонт — позже может пойти дождь.',
+        note: 'вероятность 50/50'
+      },
+      {
+        en: 'We might go to the cinema tomorrow if everyone is free.',
+        ru: 'Мы, может быть, сходим завтра в кино, если все свободны.',
+        note: 'гибкие планы'
+      },
+      {
+        en: "I might not have enough time to finish this today.",
+        ru: 'Я, возможно, не успею закончить это сегодня.',
+        note: 'отрицание might not'
+      }
+    ],
     contrast: {
       bad: 'Maybe I will stay late at uni, maybe I will not go to the gym.',
       good: "I might stay late at uni, so I might not go to the gym.",
@@ -435,9 +1047,45 @@ export const CURATED_UNITS = {
   },
 
   30: {
-    checkPromptRu: 'Я забыл пропуск дома и сейчас не могу зайти в корпус.',
     essence: 'После can / can’t / could ВСЕГДА стоит чистый глагол (V1) — без окончания -ing, без -s и без частицы to.',
     formula: "can / can't / could / couldn't + V1 (БЕЗ -ing и БЕЗ to!)",
+    builders: [
+      {
+        sign: 'Наст.',
+        pattern: "can / can't + V1 (для всех лиц одинаково)",
+        en: "I can fix this, but I can't do it without a screwdriver.",
+        ru: 'Я могу это починить, но не могу без отвёртки.'
+      },
+      {
+        sign: 'Прошл.',
+        pattern: "could / couldn't + V1 (умел / смог в прошлом)",
+        en: "Yesterday I couldn't sleep until 2 am.",
+        ru: 'Вчера я не мог уснуть до двух ночи.'
+      },
+      {
+        sign: 'Просьба',
+        pattern: 'Can you + V1? / Could you + V1?',
+        en: 'Could you send me the link?',
+        ru: 'Можешь скинуть мне ссылку?'
+      }
+    ],
+    examples: [
+      {
+        en: 'Can you speak a bit slower, please?',
+        ru: 'Можешь говорить чуть помедленнее, пожалуйста?',
+        note: 'чистый speak без to'
+      },
+      {
+        en: "I can't hear you well, the music is too loud.",
+        ru: 'Я плохо тебя слышу, музыка слишком громкая.',
+        note: 'can’t + V1'
+      },
+      {
+        en: 'When I was ten, I could swim really fast.',
+        ru: 'Когда мне было десять, я умел очень быстро плавать.',
+        note: 'умение в прошлом → could'
+      }
+    ],
     contrast: {
       bad: "I can't visiting now. / Can you to help me?",
       good: "I can't get in right now. / Can you help me?",
@@ -462,9 +1110,45 @@ export const CURATED_UNITS = {
   },
 
   31: {
-    checkPromptRu: 'Тебе не обязательно приходить к девяти, первая пара отменилась.',
     essence: 'Критическая разница: mustn’t = «строго запрещено», а «не нужно / не обязательно» — это don’t have to / don’t need to.',
     formula: "must / have to (надо) · mustn't (нельзя!) · don't have to / don't need to (не обязательно)",
+    builders: [
+      {
+        sign: 'Надо',
+        pattern: 'have to / has to / must + V1',
+        en: 'I have to wake up at 7 am tomorrow.',
+        ru: 'Мне нужно встать завтра в 7 утра.'
+      },
+      {
+        sign: 'Запрет',
+        pattern: "mustn't + V1 (= нельзя, запрещено)",
+        en: "You mustn't park here — it's forbidden.",
+        ru: 'Здесь нельзя парковаться — это запрещено.'
+      },
+      {
+        sign: 'Не обяз.',
+        pattern: "don't have to / don't need to + V1 (можно, но не обязательно)",
+        en: "You don't have to wear a suit.",
+        ru: 'Тебе не обязательно надевать костюм.'
+      }
+    ],
+    examples: [
+      {
+        en: "We don't have to buy tickets online, we can pay at the door.",
+        ru: 'Нам не обязательно покупать билеты онлайн, можно оплатить на входе.',
+        note: 'нет необходимости → don’t have to'
+      },
+      {
+        en: "You mustn't tell anyone about this surprise.",
+        ru: 'Тебе нельзя никому рассказывать об этом сюрпризе.',
+        note: 'запрет → mustn’t'
+      },
+      {
+        en: 'Yesterday I had to wait for the courier for an hour.',
+        ru: 'Вчера мне пришлось целый час ждать курьера.',
+        note: 'прошлое время → had to'
+      }
+    ],
     contrast: {
       bad: "You mustn't come at nine, the first class was cancelled.",
       good: "You don't have to come at nine, the first class was cancelled.",
@@ -489,9 +1173,45 @@ export const CURATED_UNITS = {
   },
 
   38: {
-    checkPromptRu: 'Вчера в универе было много пар, а в зале почти не было людей.',
     essence: 'Когда говорим, что где-то что-то БЫЛО или ЕСТЬ (наличие), в английском НЕ говорят «it was a lot of...» — нужна конструкция there was / there were.',
     formula: 'there was + ед.ч. · there were + мн.ч. · Was/Were there...?',
+    builders: [
+      {
+        sign: 'Ед.ч.',
+        pattern: "there is (there's) · there was + 1 предмет / неисчисляемое",
+        en: 'There was a huge traffic jam this morning.',
+        ru: 'Сегодня утром была огромная пробка.'
+      },
+      {
+        sign: 'Мн.ч.',
+        pattern: 'there are · there were + много предметов (людей, дел)',
+        en: 'There were only five people in the cafe.',
+        ru: 'В кафе было всего пять человек.'
+      },
+      {
+        sign: '− / ?',
+        pattern: "there wasn't / weren't · Was / Were there...?",
+        en: 'Were there any good seats left?',
+        ru: 'Остались какие-нибудь хорошие места?'
+      }
+    ],
+    examples: [
+      {
+        en: "There wasn't enough time to watch the whole movie.",
+        ru: 'Не было времени досмотреть весь фильм.',
+        note: 'time неисчисляемое → wasn’t'
+      },
+      {
+        en: 'There are three nice coffee shops on this street.',
+        ru: 'На этой улице есть три хороших кофейни.',
+        note: 'мн.ч. сейчас → there are'
+      },
+      {
+        en: 'Is there a good burger place near your house?',
+        ru: 'Рядом с твоим домом есть хорошая бургерная?',
+        note: 'вопрос о наличии → Is there?'
+      }
+    ],
     contrast: {
       bad: 'Yesterday it was a lot of classes at university.',
       good: 'Yesterday there were a lot of classes at university.',
@@ -516,9 +1236,45 @@ export const CURATED_UNITS = {
   },
 
   65: {
-    checkPromptRu: 'Он отличный преподаватель и объясняет всё понятно.',
     essence: 'В английском исчисляемое существительное в единственном числе почти никогда не ходит «голым» — перед ним нужен a/an (или my/this/the).',
     formula: 'a + согласный звук · an + гласный звук (an hour, a university!)',
+    builders: [
+      {
+        sign: 'a / an',
+        pattern: 'a + согласный звук · an + гласный звук',
+        en: "I bought a jacket and an umbrella.",
+        ru: 'Я купил куртку и зонт.'
+      },
+      {
+        sign: 'Профессии',
+        pattern: "Перед профессией или описанием человека ВСЕГДА ставь a / an",
+        en: "He's a coach, and his sister is an engineer.",
+        ru: 'Он тренер, а его сестра — инженер.'
+      },
+      {
+        sign: 'my / this',
+        pattern: 'После my, your, his, this, next артикль НЕ ставится',
+        en: 'My new phone works great (НЕ my a new phone!).',
+        ru: 'Мой новый телефон отлично работает.'
+      }
+    ],
+    examples: [
+      {
+        en: 'Wait for me, I just need an hour to rest.',
+        ru: 'Подожди меня, мне нужен всего час на отдых.',
+        note: 'hour читается [auə] с гласной → an'
+      },
+      {
+        en: 'She goes to a technical university.',
+        ru: 'Она учится в техническом университете.',
+        note: 'читается [ju:] (звук й) → a'
+      },
+      {
+        en: 'Do you have a spare pen?',
+        ru: 'У тебя есть запасная ручка?',
+        note: 'любая одна ручка → a'
+      }
+    ],
     contrast: {
       bad: 'He is great teacher and explains everything clearly.',
       good: 'He is a great teacher and explains everything clearly.',
@@ -543,9 +1299,45 @@ export const CURATED_UNITS = {
   },
 
   69: {
-    checkPromptRu: 'Я купил новую книгу по математике. Книга оказалась очень понятной.',
     essence: 'a/an — любой, один из многих (упоминаем впервые). the — конкретный, о котором оба собеседника точно знают.',
     formula: 'a/an (впервые / любой) → the (конкретный / уже известный / единственный)',
+    builders: [
+      {
+        sign: 'a → the',
+        pattern: 'Назвали впервые (a/an) → упомянули снова (the)',
+        en: 'I found a cafe. The coffee there is amazing.',
+        ru: 'Я нашёл кофейню. Кофе там потрясающий.'
+      },
+      {
+        sign: 'the',
+        pattern: 'Оба понимают, о каком предмете речь прямо сейчас',
+        en: 'Turn off the light and close the window.',
+        ru: 'Выключи свет и закрой окно.'
+      },
+      {
+        sign: 'Связки',
+        pattern: 'go to the gym · take the metro · on the bus · at the cinema',
+        en: "I'm taking the metro to the city center.",
+        ru: 'Я еду на метро в центр города.'
+      }
+    ],
+    examples: [
+      {
+        en: 'Can you pass me the charger on the table?',
+        ru: 'Передай, пожалуйста, зарядку со стола.',
+        note: 'конкретная зарядка на виду → the'
+      },
+      {
+        en: 'I want to buy a new mouse because the old one is glitching.',
+        ru: 'Хочу купить новую мышку, потому что старая глючит.',
+        note: 'любую новую (a) / конкретную старую (the)'
+      },
+      {
+        en: "Where's the nearest supermarket around here?",
+        ru: 'Где здесь ближайший супермаркет?',
+        note: 'ближайший один (the nearest)'
+      }
+    ],
     contrast: {
       bad: 'Can you close a window? And after classes I want to go to gym.',
       good: 'Can you close the window? And after classes I want to go to the gym.',
@@ -570,9 +1362,45 @@ export const CURATED_UNITS = {
   },
 
   99: {
-    checkPromptRu: 'Если я закончу лабу пораньше, я пойду на тренировку.',
     essence: 'Главная ошибка русскоязычных в 1-м условном: после if/when НЕ ставится will, хотя по-русски звучит будущее время.',
     formula: 'If + Present Simple, ... will / can / might + V1',
+    builders: [
+      {
+        sign: 'If',
+        pattern: 'If + подлежащее + V1/V-s (БЕЗ will!), результат с will / can',
+        en: "If we leave now, we'll catch the train.",
+        ru: 'Если выйдем сейчас, мы успеем на поезд.'
+      },
+      {
+        sign: 'When',
+        pattern: 'When / As soon as + Present Simple (БЕЗ will!), результат с will',
+        en: "When I get home, I'll text you.",
+        ru: 'Когда приду домой, я тебе напишу.'
+      },
+      {
+        sign: 'Местами',
+        pattern: 'Результат (will) + if + условие (Present Simple) — без запятой',
+        en: "I'll join you if I finish work early.",
+        ru: 'Я присоединюсь, если закончу работу пораньше.'
+      }
+    ],
+    examples: [
+      {
+        en: "If it rains tomorrow, we'll stay at home and play games.",
+        ru: 'Если завтра пойдёт дождь, останемся дома играть.',
+        note: 'it rains (Present Simple, без will)'
+      },
+      {
+        en: "If you don't hurry, we might miss the start.",
+        ru: 'Если не поторопишься, можем опоздать к началу.',
+        note: 'отрицание в условии через don’t'
+      },
+      {
+        en: 'Call me as soon as you arrive at the station.',
+        ru: 'Позвони мне, как только приедешь на станцию.',
+        note: 'после as soon as тоже без will'
+      }
+    ],
     contrast: {
       bad: 'If I will finish the lab early, I will go to the gym.',
       good: "If I finish the lab early, I'll go to the gym.",
@@ -597,9 +1425,45 @@ export const CURATED_UNITS = {
   },
 
   103: {
-    checkPromptRu: 'В понедельник у нас пара в девять утра, а сессия будет в январе.',
     essence: 'Пирамида предлогов времени от точного к крупному: at (часы/момент) → on (дни и даты) → in (месяцы, годы, части дня).',
     formula: 'at 9:00 / at night · on Monday / on May 5th · in January / in the morning',
+    builders: [
+      {
+        sign: 'at',
+        pattern: 'at + точное время (at 8:30, at midnight, at night, at the weekend)',
+        en: 'The movie starts at 7:45 pm.',
+        ru: 'Фильм начинается в 7:45 вечера.'
+      },
+      {
+        sign: 'on',
+        pattern: 'on + день недели или дата (on Friday, on July 10)',
+        en: 'Let’s meet on Saturday evening.',
+        ru: 'Давай встретимся в субботу вечером.'
+      },
+      {
+        sign: 'in',
+        pattern: 'in + часть дня / месяц / сезон / год (in the morning, in June, in 2026)',
+        en: 'I usually work out in the evening.',
+        ru: 'Обычно я тренируюсь вечером.'
+      }
+    ],
+    examples: [
+      {
+        en: 'I focus much better at night than early in the morning.',
+        ru: 'Я гораздо лучше соображаю ночью, чем рано утром.',
+        note: 'исключение at night vs in the morning'
+      },
+      {
+        en: 'My birthday is on October 12th.',
+        ru: 'Мой день рождения 12 октября.',
+        note: 'конкретная дата → on'
+      },
+      {
+        en: "We're going to Sochi next month (БЕЗ предлога перед next!).",
+        ru: 'Мы едем в Сочи в следующем месяце.',
+        note: 'с next/this/last/every предлог не ставится'
+      }
+    ],
     contrast: {
       bad: 'In Monday we have math at the morning, and exams are on January.',
       good: 'On Monday we have math in the morning, and exams are in January.',
