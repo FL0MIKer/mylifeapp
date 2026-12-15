@@ -402,7 +402,10 @@ export function renderLessonView(opts = {}) {
             if (m.role === 'ai') {
               return `
                 <div class="msg-wrap ai${isNew ? ' msg-new-ai' : ''}">
-                  <div class="bubble bubble-ai">${esc(m.text)}</div>
+                  <div class="ai-bubble-row">
+                    <div class="bubble bubble-ai">${esc(m.text)}</div>
+                    <button type="button" class="btn-icon ai-speak-btn" data-action="speak-text" data-text="${esc(m.text)}" aria-label="Озвучить">${ICONS.volume}</button>
+                  </div>
                 </div>
               `;
             }

@@ -57,22 +57,7 @@ export function formatRelativeDate(ts) {
   return `${diffDays} дн. назад`;
 }
 
-export function speakEnglish(text) {
-  const clean = String(text || '').trim();
-  if (!clean || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(clean);
-    u.lang = 'en-US';
-    u.rate = 0.94;
-    const voices = window.speechSynthesis.getVoices?.() || [];
-    const pick = voices.find((v) => /^en[-_]US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
-    if (pick) u.voice = pick;
-    window.speechSynthesis.speak(u);
-  } catch {
-    // ignore speech synthesis restrictions
-  }
-}
+export { speakEnglish, stopSpeaking } from '../services/tts.js';
 
 export function renderFixChip(msgId, correction, expanded) {
   if (!correction) return '';

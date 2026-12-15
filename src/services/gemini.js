@@ -5,6 +5,9 @@ const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 // Cooldown map: `${keyIdx}::${model}` -> timestamp until which we skip this pair
 const cooldowns = new Map();
 const invalidModels = new Set();
+const ttsCooldowns = new Map();
+const invalidTtsModels = new Set();
+let preferredTtsModel = null;
 
 function pairKey(keyIdx, model) {
   return `${keyIdx}::${model}`;
@@ -13,6 +16,9 @@ function pairKey(keyIdx, model) {
 export function clearCooldowns() {
   cooldowns.clear();
   invalidModels.clear();
+  ttsCooldowns.clear();
+  invalidTtsModels.clear();
+  preferredTtsModel = null;
 }
 
 export function extractJSON(rawText) {
@@ -291,6 +297,138 @@ export async function callGemini({ systemInstruction, contents, jsonMode = false
     throw new Error(lastError.message || 'Ошибка обращения к Gemini API');
   }
   throw new Error('Не удалось связаться с Gemini API');
+}
+
+const DEFAULT_TTS_MODELS = [
+  'gemini-2.5-flash-preview-tts',
+  'gemini-3.8-flash-lite-tts',
+  'gemini-3.8-flash-tts'
+];
+
+/**
+ * Озвучка текста через нейросетевой Gemini TTS (естественная речь через прокси/ключи пользователя).
+ */
+export async function synthesizeSpeech({ text, voiceName = 'Puck' } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean) throw new Error('EMPTY_TEXT');
+
+  const seenKeys = new Set();
+  const activeKeys = (state.meta.apiKeys || [])
+    .map((k, idx) => ({ key: (k || '').trim(), idx }))
+    .filter((x) => {
+      if (!x.key || seenKeys.has(x.key)) return false;
+      seenKeys.add(x.key);
+      return true;
+    });
+
+  if (activeKeys.length === 0) {
+    throw new Error('NO_API_KEY');
+  }
+
+  const orderedModels = preferredTtsModel && !invalidTtsModels.has(preferredTtsModel)
+    ? [preferredTtsModel, ...DEFAULT_TTS_MODELS.filter((m) => m !== preferredTtsModel)]
+    : [...DEFAULT_TTS_MODELS];
+
+  const body = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Read the following English text clearly in a natural, conversational American English accent. Speak only the text itself without adding any extra words:\n\n${clean}`
+          }
+        ]
+      }
+    ],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: {
+            voiceName: voiceName || 'Puck'
+          }
+        }
+      }
+    }
+  };
+
+  const now = Date.now();
+  let lastError = null;
+  let attempts = 0;
+
+  for (let pass = 0; pass < 2; pass++) {
+    for (const model of orderedModels) {
+      if (invalidTtsModels.has(model)) continue;
+
+      for (const { key, idx } of activeKeys) {
+        const pk = pairKey(idx, model);
+        const until = ttsCooldowns.get(pk) || 0;
+        if (pass === 0 && until > now) continue;
+
+        attempts++;
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 12000);
+        try {
+          const res = await geminiFetch({
+            path: `models/${encodeURIComponent(model)}:generateContent`,
+            method: 'POST',
+            apiKey: key,
+            body,
+            signal: ctrl.signal
+          });
+          clearTimeout(timer);
+
+          if (!res.ok) {
+            const msg = res.data?.error?.message || `HTTP ${res.status}`;
+            const err = new Error(msg);
+            err.status = res.status;
+            err.rawMessage = msg;
+            throw err;
+          }
+
+          const parts = res.data?.candidates?.[0]?.content?.parts || [];
+          const audioPart = parts.find((p) => p?.inlineData?.data);
+          if (!audioPart) {
+            throw new Error('Аудио-поток не получен');
+          }
+
+          ttsCooldowns.delete(pk);
+          preferredTtsModel = model;
+          return {
+            data: audioPart.inlineData.data,
+            mimeType: audioPart.inlineData.mimeType || 'audio/L16;codec=pcm;rate=24000',
+            model
+          };
+        } catch (err) {
+          clearTimeout(timer);
+          lastError = err;
+          const status = err?.status || 0;
+          const lowMsg = (err?.rawMessage || err?.message || '').toLowerCase();
+
+          if (status === 404 || (status === 400 && (lowMsg.includes('not found') || lowMsg.includes('not supported') || lowMsg.includes('modality')))) {
+            invalidTtsModels.add(model);
+            break;
+          }
+          if (status === 429 || lowMsg.includes('quota') || lowMsg.includes('rate limit') || lowMsg.includes('resource_exhausted')) {
+            ttsCooldowns.set(pk, Date.now() + 65000);
+            continue;
+          }
+          if (status === 401 || status === 403) {
+            ttsCooldowns.set(pk, Date.now() + 120000);
+            continue;
+          }
+          if (status === 400 && lowMsg.includes('api key')) {
+            ttsCooldowns.set(pk, Date.now() + 120000);
+            continue;
+          }
+          ttsCooldowns.set(pk, Date.now() + 15000);
+        }
+      }
+    }
+    if (attempts > 0) break;
+  }
+
+  throw lastError || new Error('TTS_FAILED');
 }
 
 export async function testApiKey(apiKey, { checkGenerate = true } = {}) {

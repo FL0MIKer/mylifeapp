@@ -17,7 +17,7 @@ export const DEFAULT_MODELS = [
 ];
 
 export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
-export const APP_VERSION = 'v43';
+export const APP_VERSION = 'v44';
 
 export function normalizeLevelCode(val, fallback = 'A2−') {
   const s = String(val || '').trim();
@@ -56,6 +56,7 @@ const DEFAULT_META = {
   weekAnchorType: 'upper', // 'upper' (верхняя) | 'lower' (нижняя)
   diagnosticDone: false,
   lessonStepsVersion: 3,
+  ttsVoice: 'Puck',
   learnerProfile: {
     grammarLevel: 'A2−',
     vocabLevel: 'B1−',

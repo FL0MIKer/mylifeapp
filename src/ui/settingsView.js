@@ -1,4 +1,5 @@
 import { state, APP_VERSION } from '../state/store.js';
+import { TTS_VOICES } from '../services/tts.js';
 import { esc } from './utils.js';
 import { ICONS } from './icons.js';
 
@@ -101,6 +102,28 @@ export function renderSettingsView(opts = {}) {
           <input class="field mono" name="model" style="font-size:12px; padding:9px 11px;" placeholder="Название модели" />
           <button type="submit" class="btn-secondary" style="padding:9px 12px;" aria-label="Добавить">${ICONS.plus}</button>
         </form>
+      </section>
+
+      <!-- Neural TTS Voice -->
+      <section class="glass card-pad col gap-3">
+        <div class="row-between">
+          <div class="title-sm">Озвучка</div>
+          <button type="button" class="ice row gap-1" style="font-size:11.5px; font-weight:500;" data-action="speak-text" data-text="Hey! Sounds much more natural now, right?">
+            ${ICONS.volume}<span>Проверить</span>
+          </button>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          ${TTS_VOICES.map((v) => {
+            const active = (state.meta.ttsVoice || 'Puck') === v.id;
+            return `
+              <button type="button" class="${active ? 'ice-pill' : 'glass-inset'}" style="padding:9px 11px; border-radius:13px; text-align:left; display:flex; flex-direction:column; gap:2px;" data-action="set-tts-voice" data-voice="${esc(v.id)}">
+                <span style="font-size:13px; font-weight:600; color:${active ? '#fff' : 'var(--text)'};">${esc(v.label)}</span>
+                <span class="muted" style="font-size:11px;">${esc(v.desc)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
       </section>
 
       <!-- Report Export & Backup -->

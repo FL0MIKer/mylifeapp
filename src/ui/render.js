@@ -1172,7 +1172,7 @@ export function bindEvents() {
         const opening = state.peekVocabEn !== en;
         state.peekVocabEn = opening ? en : null;
         state.vocabStripExpanded = false;
-        if (opening) speakEnglish(en);
+        if (opening) speakEnglish(en, { el });
         notify();
         return;
       }
@@ -1459,7 +1459,14 @@ export function bindEvents() {
 
       // Speech & Vocabulary / Flashcards
       if (action === 'speak-text') {
-        speakEnglish(el.dataset.text || '');
+        speakEnglish(el.dataset.text || '', { el });
+        return;
+      }
+
+      if (action === 'set-tts-voice') {
+        const voice = String(el.dataset.voice || 'Puck').trim();
+        await saveMeta({ ttsVoice: voice });
+        speakEnglish('Hey! Sounds much more natural now, right?', { el, voice });
         return;
       }
 
