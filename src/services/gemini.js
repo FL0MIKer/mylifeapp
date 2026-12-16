@@ -354,7 +354,7 @@ export async function synthesizeSpeech({ text, voiceName = 'Puck' } = {}) {
       {
         parts: [
           {
-            text: `Say clearly in natural American English: ${clean}`
+            text: clean
           }
         ]
       }
