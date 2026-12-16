@@ -105,26 +105,40 @@ export function renderSettingsView(opts = {}) {
       </section>
 
       <!-- Neural TTS Voice -->
-      <section class="glass card-pad col gap-3">
-        <div class="row-between">
-          <div class="title-sm">Озвучка</div>
-          <button type="button" class="ice row gap-1" style="font-size:11.5px; font-weight:500;" data-action="speak-text" data-text="Hey! Sounds much more natural now, right?">
-            ${ICONS.volume}<span>Проверить</span>
-          </button>
-        </div>
-
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          ${TTS_VOICES.map((v) => {
-            const active = (state.meta.ttsVoice || 'Puck') === v.id;
-            return `
-              <button type="button" class="${active ? 'ice-pill' : 'glass-inset'}" style="padding:9px 11px; border-radius:13px; text-align:left; display:flex; flex-direction:column; gap:2px;" data-action="set-tts-voice" data-voice="${esc(v.id)}">
-                <span style="font-size:13px; font-weight:600; color:${active ? '#fff' : 'var(--text)'};">${esc(v.label)}</span>
-                <span class="muted" style="font-size:11px;">${esc(v.desc)}</span>
+      ${(() => {
+        const tts = runtime.ttsStatus || { state: 'idle', model: '', detail: '' };
+        return `
+          <section class="glass card-pad col gap-3">
+            <div class="row-between">
+              <div class="title-sm">Озвучка</div>
+              <button type="button" class="ice row gap-1" style="font-size:11.5px; font-weight:500;" data-action="speak-text" data-text="Hey! Sounds much more natural now, right?">
+                ${ICONS.volume}<span>Проверить</span>
               </button>
-            `;
-          }).join('')}
-        </div>
-      </section>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              ${TTS_VOICES.map((v) => {
+                const active = (state.meta.ttsVoice || 'Puck') === v.id;
+                return `
+                  <button type="button" class="${active ? 'ice-pill' : 'glass-inset'}" style="padding:9px 11px; border-radius:13px; text-align:left; display:flex; flex-direction:column; gap:2px;" data-action="set-tts-voice" data-voice="${esc(v.id)}">
+                    <span style="font-size:13px; font-weight:600; color:${active ? '#fff' : 'var(--text)'};">${esc(v.label)}</span>
+                    <span class="muted" style="font-size:11px;">${esc(v.desc)}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div id="ttsStatusLine" class="row gap-2" style="font-size:11.5px;">
+              <span class="dot ${tts.state === 'ok' ? 'dot-ok' : tts.state === 'fallback' ? 'dot-warn' : 'dot-off'}"></span>
+              <span class="muted truncate">${tts.state === 'ok'
+                ? `Gemini · ${esc(tts.model)}`
+                : tts.state === 'fallback'
+                  ? `Голос устройства${tts.detail ? ` · ${esc(tts.detail)}` : ''}`
+                  : 'Gemini Neural TTS'}</span>
+            </div>
+          </section>
+        `;
+      })()}
 
       <!-- Report Export & Backup -->
       <section class="glass card-pad col gap-2">

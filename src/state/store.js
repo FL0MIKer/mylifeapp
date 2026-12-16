@@ -17,7 +17,7 @@ export const DEFAULT_MODELS = [
 ];
 
 export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
-export const APP_VERSION = 'v45';
+export const APP_VERSION = 'v46';
 
 export function normalizeLevelCode(val, fallback = 'A2−') {
   const s = String(val || '').trim();
@@ -121,7 +121,8 @@ export const state = {
   runtimeAI: {
     activeKeyIdx: null,
     activeModel: null,
-    keyStates: ['idle', 'idle', 'idle'] // 'idle' | 'ok' | 'limit' | 'error'
+    keyStates: ['idle', 'idle', 'idle'], // 'idle' | 'ok' | 'limit' | 'error'
+    ttsStatus: { state: 'idle', model: '', detail: '' }
   }
 };
 

@@ -11,6 +11,11 @@ export const TTS_VOICES = [
 const MAX_CACHE_SIZE = 80;
 const audioCache = new Map();
 
+// Valid 44-byte silent WAV URI used synchronously inside tap gesture to unlock mobile <audio>
+const SILENT_WAV_DATA_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+let audioEl = null;
+let audioUnlocked = false;
 let audioCtx = null;
 let currentSource = null;
 let currentEl = null;
@@ -26,19 +31,69 @@ function getAudioContext() {
   return audioCtx;
 }
 
+function getAudioElement() {
+  if (typeof Audio === 'undefined') return null;
+  if (!audioEl) {
+    audioEl = new Audio();
+    audioEl.playsInline = true;
+    audioEl.preload = 'auto';
+  }
+  return audioEl;
+}
+
 /**
- * Вызывается синхронно внутри обработчика клика, чтобы мобильный браузер
- * разрешил воспроизведение звука после асинхронного fetch.
+ * Синхронно разблокирует мобильный <audio> и Web Audio внутри тапа пользователя,
+ * чтобы воспроизведение работало даже после асинхронного fetch.
  */
-function unlockAudioContext() {
+function unlockPlayback() {
+  try {
+    const el = getAudioElement();
+    if (el && !audioUnlocked) {
+      el.muted = true;
+      el.src = SILENT_WAV_DATA_URI;
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          audioUnlocked = true;
+          el.pause();
+          el.muted = false;
+        }).catch(() => {
+          el.muted = false;
+        });
+      } else {
+        audioUnlocked = true;
+        el.muted = false;
+      }
+    }
+  } catch {
+    // ignore HTMLAudio unlock issues
+  }
   try {
     const ctx = getAudioContext();
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
-    return ctx;
   } catch {
-    return null;
+    // ignore AudioContext issues
+  }
+}
+
+function setTtsStatus(next) {
+  state.runtimeAI.ttsStatus = next;
+  if (typeof document === 'undefined') return;
+  const row = document.getElementById('ttsStatusLine');
+  if (!row) return;
+  const dot = row.querySelector('.dot');
+  const txt = row.querySelector('span:last-child');
+  if (dot) {
+    dot.className = `dot ${next.state === 'ok' ? 'dot-ok' : next.state === 'fallback' ? 'dot-warn' : 'dot-off'}`;
+  }
+  if (txt) {
+    txt.textContent = next.state === 'ok'
+      ? `Gemini · ${next.model}`
+      : next.state === 'fallback'
+        ? `Голос устройства${next.detail ? ` · ${next.detail}` : ''}`
+        : 'Gemini Neural TTS';
   }
 }
 
@@ -52,6 +107,16 @@ function clearSpeakingEl() {
 export function stopSpeaking() {
   currentJobId += 1;
   clearSpeakingEl();
+  if (audioEl) {
+    try {
+      audioEl.onended = null;
+      audioEl.onerror = null;
+      audioEl.pause();
+      audioEl.currentTime = 0;
+    } catch {
+      // already stopped
+    }
+  }
   if (currentSource) {
     try {
       currentSource.onended = null;
@@ -80,8 +145,51 @@ function base64ToUint8Array(base64) {
   return bytes;
 }
 
-async function decodeToAudioBuffer(ctx, base64, mimeType) {
+function writeAscii(view, offset, str) {
+  for (let i = 0; i < str.length; i++) {
+    view.setUint8(offset + i, str.charCodeAt(i));
+  }
+}
+
+function pcmToWavBytes(pcmBytes, sampleRate = 24000, numChannels = 1) {
+  const dataLen = pcmBytes.byteLength;
+  const wav = new Uint8Array(44 + dataLen);
+  const view = new DataView(wav.buffer);
+  const byteRate = sampleRate * numChannels * 2;
+  const blockAlign = numChannels * 2;
+
+  writeAscii(view, 0, 'RIFF');
+  view.setUint32(4, 36 + dataLen, true);
+  writeAscii(view, 8, 'WAVE');
+  writeAscii(view, 12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM subchunk size
+  view.setUint16(20, 1, true); // linear PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true); // 16-bit
+  writeAscii(view, 36, 'data');
+  view.setUint32(40, dataLen, true);
+  wav.set(pcmBytes, 44);
+  return wav;
+}
+
+function buildAudioAsset(base64, mimeType, model) {
   const bytes = base64ToUint8Array(base64);
+  if (/pcm|l16/i.test(mimeType || '')) {
+    const rateMatch = String(mimeType).match(/rate=(\d+)/i);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    const duration = (bytes.byteLength / 2) / sampleRate;
+    const wavBytes = pcmToWavBytes(bytes, sampleRate, 1);
+    const blob = new Blob([wavBytes], { type: 'audio/wav' });
+    return { url: URL.createObjectURL(blob), bytes, mimeType, duration, model };
+  }
+  const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
+  return { url: URL.createObjectURL(blob), bytes, mimeType, duration: 0, model };
+}
+
+async function decodeBytesToAudioBuffer(ctx, bytes, mimeType) {
   if (/pcm|l16/i.test(mimeType || '')) {
     const rateMatch = String(mimeType).match(/rate=(\d+)/i);
     const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
@@ -97,11 +205,39 @@ async function decodeToAudioBuffer(ctx, base64, mimeType) {
   return ctx.decodeAudioData(bytes.buffer.slice(0));
 }
 
-function playAudioBuffer(ctx, buffer, jobId) {
-  if (!ctx || !buffer || jobId !== currentJobId) return;
-  if (ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
+async function playAsset(asset, jobId) {
+  if (jobId !== currentJobId) return false;
+  const el = getAudioElement();
+  if (el) {
+    try {
+      el.onended = () => {
+        if (jobId === currentJobId) clearSpeakingEl();
+      };
+      el.onerror = () => {
+        if (jobId === currentJobId) clearSpeakingEl();
+      };
+      el.muted = false;
+      el.src = asset.url;
+      await el.play();
+      if (jobId !== currentJobId) {
+        el.pause();
+        return false;
+      }
+      return true;
+    } catch {
+      el.onended = null;
+      el.onerror = null;
+    }
   }
+
+  // Fallback to Web Audio API with awaited resume()
+  const ctx = getAudioContext();
+  if (!ctx || jobId !== currentJobId) return false;
+  if (ctx.state === 'suspended') {
+    await ctx.resume();
+  }
+  const buffer = await decodeBytesToAudioBuffer(ctx, asset.bytes, asset.mimeType);
+  if (jobId !== currentJobId) return false;
   const src = ctx.createBufferSource();
   src.buffer = buffer;
   src.connect(ctx.destination);
@@ -111,6 +247,7 @@ function playAudioBuffer(ctx, buffer, jobId) {
     if (jobId === currentJobId) clearSpeakingEl();
   };
   src.start(0);
+  return true;
 }
 
 function scoreWebVoice(v) {
@@ -133,6 +270,7 @@ function scoreWebVoice(v) {
 
 function speakWebSpeechFallback(clean, jobId, errorMsg = null) {
   if (jobId !== currentJobId) return;
+  setTtsStatus({ state: 'fallback', model: '', detail: String(errorMsg || '').slice(0, 64) });
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     clearSpeakingEl();
     return;
@@ -169,7 +307,8 @@ export async function speakEnglish(text, { el = null, voice = null } = {}) {
   if (!clean) return;
 
   // Toggle stop if user taps the currently playing speaker icon again
-  if (el && currentEl === el && (currentSource || currentEl.classList.contains('is-speaking'))) {
+  const isPlaying = Boolean(currentSource || (audioEl && !audioEl.paused && !audioEl.ended));
+  if (el && currentEl === el && (isPlaying || currentEl.classList.contains('is-speaking'))) {
     stopSpeaking();
     return;
   }
@@ -181,52 +320,65 @@ export async function speakEnglish(text, { el = null, voice = null } = {}) {
     el.classList.add('is-speaking');
   }
 
-  const ctx = unlockAudioContext();
+  unlockPlayback();
   const voiceName = voice || state.meta.ttsVoice || 'Puck';
   const cacheKey = `${voiceName}::${clean.toLowerCase()}`;
 
-  if (ctx && audioCache.has(cacheKey)) {
-    const cachedBuf = audioCache.get(cacheKey);
-    // Refresh LRU order
+  if (audioCache.has(cacheKey)) {
+    const cached = audioCache.get(cacheKey);
     audioCache.delete(cacheKey);
-    audioCache.set(cacheKey, cachedBuf);
-    window.__lastTtsInfo = {
-      source: 'cache',
-      model: 'cache',
-      voice: voiceName,
-      duration: cachedBuf.duration,
-      text: clean
-    };
-    playAudioBuffer(ctx, cachedBuf, jobId);
-    return;
+    audioCache.set(cacheKey, cached);
+    try {
+      const ok = await playAsset(cached, jobId);
+      if (ok) {
+        setTtsStatus({ state: 'ok', model: cached.model || 'cache', detail: '' });
+        window.__lastTtsInfo = {
+          source: 'cache',
+          model: cached.model || 'cache',
+          voice: voiceName,
+          duration: cached.duration,
+          text: clean
+        };
+      }
+      return;
+    } catch (err) {
+      if (jobId !== currentJobId) return;
+      speakWebSpeechFallback(clean, jobId, err?.message || 'PLAY_FAILED');
+      return;
+    }
   }
 
   const hasKey = (state.meta.apiKeys || []).some((k) => (k || '').trim().length > 0);
-  if (!ctx || !hasKey) {
-    speakWebSpeechFallback(clean, jobId, hasKey ? 'NO_AUDIO_CTX' : 'NO_API_KEY');
+  if (!hasKey) {
+    speakWebSpeechFallback(clean, jobId, 'Нет API ключа');
     return;
   }
 
   try {
     const res = await synthesizeSpeech({ text: clean, voiceName });
     if (jobId !== currentJobId) return;
-    const buf = await decodeToAudioBuffer(ctx, res.data, res.mimeType);
-    if (jobId !== currentJobId) return;
-
+    const asset = buildAudioAsset(res.data, res.mimeType, res.model);
     if (audioCache.size >= MAX_CACHE_SIZE) {
       const oldestKey = audioCache.keys().next().value;
-      if (oldestKey !== undefined) audioCache.delete(oldestKey);
+      if (oldestKey !== undefined) {
+        const old = audioCache.get(oldestKey);
+        audioCache.delete(oldestKey);
+        if (old?.url) URL.revokeObjectURL(old.url);
+      }
     }
-    audioCache.set(cacheKey, buf);
+    audioCache.set(cacheKey, asset);
 
-    window.__lastTtsInfo = {
-      source: 'gemini',
-      model: res.model,
-      voice: voiceName,
-      duration: buf.duration,
-      text: clean
-    };
-    playAudioBuffer(ctx, buf, jobId);
+    const played = await playAsset(asset, jobId);
+    if (played) {
+      setTtsStatus({ state: 'ok', model: res.model, detail: '' });
+      window.__lastTtsInfo = {
+        source: 'gemini',
+        model: res.model,
+        voice: voiceName,
+        duration: asset.duration,
+        text: clean
+      };
+    }
   } catch (err) {
     if (jobId !== currentJobId) return;
     speakWebSpeechFallback(clean, jobId, err?.message || 'TTS_FAILED');
