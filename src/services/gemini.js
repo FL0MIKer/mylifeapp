@@ -104,7 +104,8 @@ async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMod
     body.systemInstruction = { parts: [{ text: systemInstruction }] };
   }
 
-  const timeoutMs = tier === 'fast' ? 12000 : 28000;
+  const hasMedia = Array.isArray(contents) && contents.some((c) => (c.parts || []).some((p) => p?.inlineData));
+  const timeoutMs = hasMedia ? 22000 : (tier === 'fast' ? 12000 : 28000);
   let result;
   // Auto-retry once on transient network/mobile socket drop before failing
   for (let netTry = 0; netTry < 2; netTry++) {

@@ -61,6 +61,14 @@ import {
   evaluateVocabSentence
 } from '../services/prompts.js';
 import { buildProgressReport } from '../services/report.js';
+import {
+  isRecordingSupported,
+  isRecordingActive,
+  startRecording,
+  cancelRecording,
+  stopRecording
+} from '../services/recorder.js';
+import { stopSpeaking, unlockPlayback } from '../services/tts.js';
 
 import { renderDayView } from './dayView.js';
 import { renderStudyView } from './studyView.js';
@@ -69,7 +77,7 @@ import { renderDiagnosticView, renderDrillView } from './diagnosticView.js';
 import { renderCardsView } from './cardsView.js';
 import { renderProgressView } from './progressView.js';
 import { renderSettingsView } from './settingsView.js';
-import { esc, formatSimpleMd, speakEnglish } from './utils.js';
+import { esc, formatSimpleMd, speakEnglish, formatRecTime } from './utils.js';
 import { ICONS } from './icons.js';
 
 let addVocabModalOpen = false;
@@ -1039,11 +1047,19 @@ export function bindEvents() {
 
     try {
       if (action === 'nav') {
+        if (isRecordingActive() || state.voiceRec) {
+          cancelRecording();
+          state.voiceRec = null;
+        }
         navigate(el.dataset.view, { studyTab: el.dataset.studyTab });
         return;
       }
 
       if (action === 'go-back') {
+        if (isRecordingActive() || state.voiceRec) {
+          cancelRecording();
+          state.voiceRec = null;
+        }
         const fallback = el.dataset.fallback || 'day';
         const fallbackStudyTab = el.dataset.studyTab;
         triggerBack(() => navigate(fallback, { studyTab: fallbackStudyTab, transition: 'back' }));
@@ -1226,6 +1242,10 @@ export function bindEvents() {
       }
 
       if (action === 'lesson-step') {
+        if (isRecordingActive() || state.voiceRec) {
+          cancelRecording();
+          state.voiceRec = null;
+        }
         const s = Math.max(1, Math.min(3, Number(el.dataset.step) || 1));
         const uid = state.activeLessonId;
         const prog = getUnitProgress(uid);
@@ -1589,6 +1609,62 @@ export function bindEvents() {
       }
 
       // Speech & Vocabulary / Flashcards
+      if (action === 'start-voice') {
+        if (state.busy) return;
+        if (!isRecordingSupported()) {
+          showToast('Запись голоса не поддерживается в этом браузере', 'warn');
+          return;
+        }
+        stopSpeaking();
+        await startRecording({
+          onTick: (sec) => {
+            if (state.voiceRec) state.voiceRec.sec = sec;
+            const timerEl = document.getElementById('voiceRecTimer');
+            if (timerEl) timerEl.textContent = formatRecTime(sec);
+          },
+          onMaxDuration: async () => {
+            if (!state.voiceRec?.active) return;
+            try {
+              const audio = await stopRecording();
+              state.voiceRec = null;
+              if (audio.base64) {
+                await submitUnitDialogueTurn({ audioInput: audio });
+              } else {
+                notify();
+              }
+            } catch (err) {
+              state.voiceRec = null;
+              notify();
+              showToast(err.message || 'Ошибка записи', 'err');
+            }
+          }
+        });
+        state.voiceRec = { active: true, sec: 0 };
+        notify();
+        return;
+      }
+
+      if (action === 'cancel-voice') {
+        cancelRecording();
+        state.voiceRec = null;
+        notify();
+        return;
+      }
+
+      if (action === 'send-voice') {
+        if (state.busy) return;
+        unlockPlayback();
+        const audio = await stopRecording();
+        state.voiceRec = null;
+        if (!audio.base64) {
+          notify();
+          showToast('Запись слишком короткая', 'warn');
+          return;
+        }
+        await submitUnitDialogueTurn({ audioInput: audio });
+        return;
+      }
+
       if (action === 'speak-text') {
         speakEnglish(el.dataset.text || '', { el });
         return;
@@ -2297,134 +2373,11 @@ export function bindEvents() {
         const input = form.querySelector('textarea');
         const text = (input?.value || '').trim();
         if (!text || state.busy) return;
-
-        const uid = state.activeLessonId;
-        const feedKey = `unit-${uid}`;
-        const meta = getUnitMeta(uid);
-        const content = getUnitContent(uid);
-        const prog = getUnitProgress(uid);
-        const activeChatVocab = getActiveChatVocab(uid);
-        const aiReinforceVocab = pickAiReinforceVocab(uid, 3);
-        const prevMsgs = prog.dialogueMessages && prog.dialogueMessages.length
-          ? prog.dialogueMessages
-          : [{ id: 'open', role: 'ai', text: content.dialogue.openingLine, ts: Date.now() }];
-
-        // Clear input immediately on send & show optimistic user bubble right away
         if (input) {
           input.value = '';
           autoSizeTextarea(input);
         }
-        chatDrafts[feedKey] = '';
-        state.pendingChatMsg = { key: feedKey, id: `pend-${Date.now()}`, role: 'user', text };
-        state.busy = true;
-        notify();
-        try {
-          const res = await runUnitDialogueTurn(meta, content, prevMsgs, text, activeChatVocab, aiReinforceVocab);
-          const userMsg = {
-            id: `u-${Date.now()}`,
-            role: 'user',
-            text,
-            correction: res.correction || null,
-            ts: Date.now()
-          };
-          const aiMsg = {
-            id: `a-${Date.now() + 1}`,
-            role: 'ai',
-            text: res.reply,
-            ts: Date.now() + 1
-          };
-          // Pre-mark committed userMsg as already seen so only AI reply pops in (no double animation)
-          if (!seenMsgIds[feedKey]) seenMsgIds[feedKey] = new Set();
-          seenMsgIds[feedKey].add(userMsg.id);
-          state.pendingChatMsg = null;
-
-          // Clear busy BEFORE first state commit so .typing vanishes cleanly in a single render with aiMsg (zero jitter!)
-          // Count goal hits honestly: only block when THIS unit's own grammar rule was broken (never when correction is null)
-          const hasCorrection = Boolean(res.correction);
-          const ruleBroken = hasCorrection && (res.unitRuleError === true || res.unitRuleError === 'true');
-          const aiHit = res.usedUnitGrammar === true || res.usedUnitGrammar === 'true' || res.goalHit === true || res.goalHit === 'true';
-          const fallbackHit = !aiHit && !ruleBroken && !(hasCorrection && Number(res.correction?.relatedUnit) === uid) && matchesUnitGrammarFallback(uid, text);
-          const parsedHits = Number(res.goalHits);
-          const addedHits = ruleBroken
-            ? 0
-            : (aiHit ? (Number.isFinite(parsedHits) && parsedHits > 1 ? 2 : 1) : (fallbackHit ? 1 : 0));
-          const nextGoal = (prog.goalCount || 0) + addedHits;
-          if (addedHits > 0) goalJustHit = true;
-
-          // Track target words/phrases genuinely used in this message (save new ones & advance due review word)
-          const usedList = Array.isArray(res.usedVocab) ? res.usedVocab : [];
-          let nextChatVocab = [...(prog.chatVocab || [])];
-          let nextReviewVocabUsed = Boolean(prog.reviewVocabUsed);
-          const newlyMatchedNew = [];
-          let matchedReviewItem = null;
-          const matchedNames = [];
-
-          for (const rawUsed of usedList) {
-            const candidate = activeChatVocab.find((v) => !v.used && isVocabSimilar(v.en, rawUsed));
-            if (!candidate) continue;
-            if (candidate.isReview) {
-              if (!nextReviewVocabUsed) {
-                nextReviewVocabUsed = true;
-                matchedReviewItem = candidate;
-                matchedNames.push(candidate.en);
-              }
-            } else {
-              const idx = nextChatVocab.findIndex((c) => !c.used && isVocabSimilar(c.en, candidate.en));
-              if (idx >= 0) {
-                nextChatVocab[idx] = { ...nextChatVocab[idx], used: true, sentence: text };
-                newlyMatchedNew.push(nextChatVocab[idx]);
-                matchedNames.push(nextChatVocab[idx].en);
-              }
-            }
-          }
-
-          state.busy = false;
-          await saveUnitProgress(uid, {
-            dialogueMessages: [...prevMsgs, userMsg, aiMsg],
-            goalCount: nextGoal,
-            chatVocab: nextChatVocab,
-            reviewVocabUsed: nextReviewVocabUsed,
-            status: prog.status === 'new' ? 'in_progress' : prog.status
-          });
-          for (const item of newlyMatchedNew) {
-            const added = await addVocabItem({
-              en: item.en,
-              ru: item.ru,
-              example: item.example || '',
-              unitId: uid
-            });
-            if (added?.item?.id) {
-              await saveVocabPractice(added.item.id, { userSentence: text });
-            }
-          }
-          if (matchedReviewItem?.id) {
-            await saveVocabPractice(matchedReviewItem.id, { userSentence: text, forceAdvance: true });
-          }
-          if (matchedNames.length > 0) {
-            showToast(`Закреплено: ${matchedNames.join(', ')}`);
-          }
-          if (res.correction) await recordError(res.correction);
-          if (res.resolvedErrorTags?.length) {
-            const cleared = await resolveErrorsByTags(res.resolvedErrorTags);
-            if (cleared > 0) showToast(`Пробел закрыт (${cleared})`);
-          }
-          if (res.learnerSignal) {
-            await updateLearnerProfile({
-              grammarLevel: res.learnerSignal.grammarLevel || state.meta.learnerProfile.grammarLevel,
-              vocabLevel: res.learnerSignal.vocabLevel || state.meta.learnerProfile.vocabLevel
-            });
-          }
-          await markEnglishToday();
-        } catch (err) {
-          state.pendingChatMsg = null;
-          if (!chatDrafts[feedKey]) chatDrafts[feedKey] = text;
-          throw err;
-        } finally {
-          if (state.busy) {
-            state.busy = false;
-            notify();
-          }
-        }
+        await submitUnitDialogueTurn({ text });
         return;
       }
 
@@ -2473,6 +2426,152 @@ export function bindEvents() {
       showToast(err.message || 'Ошибка', 'err');
     }
   });
+}
+
+async function submitUnitDialogueTurn({ text = '', audioInput = null } = {}) {
+  const cleanText = String(text || '').trim();
+  if ((!cleanText && !audioInput?.base64) || state.busy) return;
+
+  const uid = state.activeLessonId;
+  const feedKey = `unit-${uid}`;
+  const meta = getUnitMeta(uid);
+  const content = getUnitContent(uid);
+  const prog = getUnitProgress(uid);
+  const activeChatVocab = getActiveChatVocab(uid);
+  const aiReinforceVocab = pickAiReinforceVocab(uid, 3);
+  const prevMsgs = prog.dialogueMessages && prog.dialogueMessages.length
+    ? prog.dialogueMessages
+    : [{ id: 'open', role: 'ai', text: content.dialogue.openingLine, ts: Date.now() }];
+
+  if (!audioInput) {
+    chatDrafts[feedKey] = '';
+  }
+  state.pendingChatMsg = audioInput
+    ? { key: feedKey, id: `pend-${Date.now()}`, role: 'user', text: 'Слушаю запись…', isVoice: true, durationSec: audioInput.durationSec || 1 }
+    : { key: feedKey, id: `pend-${Date.now()}`, role: 'user', text: cleanText };
+  state.busy = true;
+  notify();
+
+  try {
+    const res = await runUnitDialogueTurn(meta, content, prevMsgs, cleanText, activeChatVocab, aiReinforceVocab, audioInput);
+    const finalText = audioInput
+      ? (String(res.transcript || '').trim() || '(не удалось разобрать запись)')
+      : cleanText;
+    const pron = audioInput && res.pronunciation && (res.pronunciation.word || res.pronunciation.tipRu)
+      ? res.pronunciation
+      : null;
+
+    const userMsg = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: finalText,
+      isVoice: Boolean(audioInput),
+      durationSec: audioInput?.durationSec || 0,
+      correction: res.correction || null,
+      pronunciation: pron,
+      ts: Date.now()
+    };
+    const aiMsg = {
+      id: `a-${Date.now() + 1}`,
+      role: 'ai',
+      text: res.reply,
+      ts: Date.now() + 1
+    };
+
+    if (!seenMsgIds[feedKey]) seenMsgIds[feedKey] = new Set();
+    seenMsgIds[feedKey].add(userMsg.id);
+    state.pendingChatMsg = null;
+
+    const hasCorrection = Boolean(res.correction);
+    const ruleBroken = hasCorrection && (res.unitRuleError === true || res.unitRuleError === 'true');
+    const aiHit = res.usedUnitGrammar === true || res.usedUnitGrammar === 'true' || res.goalHit === true || res.goalHit === 'true';
+    const fallbackHit = !aiHit && !ruleBroken && !(hasCorrection && Number(res.correction?.relatedUnit) === uid) && matchesUnitGrammarFallback(uid, finalText);
+    const parsedHits = Number(res.goalHits);
+    const addedHits = ruleBroken
+      ? 0
+      : (aiHit ? (Number.isFinite(parsedHits) && parsedHits > 1 ? 2 : 1) : (fallbackHit ? 1 : 0));
+    const nextGoal = (prog.goalCount || 0) + addedHits;
+    if (addedHits > 0) goalJustHit = true;
+
+    const usedList = Array.isArray(res.usedVocab) ? res.usedVocab : [];
+    let nextChatVocab = [...(prog.chatVocab || [])];
+    let nextReviewVocabUsed = Boolean(prog.reviewVocabUsed);
+    const newlyMatchedNew = [];
+    let matchedReviewItem = null;
+    const matchedNames = [];
+
+    for (const rawUsed of usedList) {
+      const candidate = activeChatVocab.find((v) => !v.used && isVocabSimilar(v.en, rawUsed));
+      if (!candidate) continue;
+      if (candidate.isReview) {
+        if (!nextReviewVocabUsed) {
+          nextReviewVocabUsed = true;
+          matchedReviewItem = candidate;
+          matchedNames.push(candidate.en);
+        }
+      } else {
+        const idx = nextChatVocab.findIndex((c) => !c.used && isVocabSimilar(c.en, candidate.en));
+        if (idx >= 0) {
+          nextChatVocab[idx] = { ...nextChatVocab[idx], used: true, sentence: finalText };
+          newlyMatchedNew.push(nextChatVocab[idx]);
+          matchedNames.push(nextChatVocab[idx].en);
+        }
+      }
+    }
+
+    state.busy = false;
+    await saveUnitProgress(uid, {
+      dialogueMessages: [...prevMsgs, userMsg, aiMsg],
+      goalCount: nextGoal,
+      chatVocab: nextChatVocab,
+      reviewVocabUsed: nextReviewVocabUsed,
+      status: prog.status === 'new' ? 'in_progress' : prog.status
+    });
+
+    // When the user spoke by voice, automatically play the AI reply out loud!
+    if (audioInput && aiMsg.text) {
+      speakEnglish(aiMsg.text);
+    }
+
+    for (const item of newlyMatchedNew) {
+      const added = await addVocabItem({
+        en: item.en,
+        ru: item.ru,
+        example: item.example || '',
+        unitId: uid
+      });
+      if (added?.item?.id) {
+        await saveVocabPractice(added.item.id, { userSentence: finalText });
+      }
+    }
+    if (matchedReviewItem?.id) {
+      await saveVocabPractice(matchedReviewItem.id, { userSentence: finalText, forceAdvance: true });
+    }
+    if (matchedNames.length > 0) {
+      showToast(`Закреплено: ${matchedNames.join(', ')}`);
+    }
+    if (res.correction) await recordError(res.correction);
+    if (res.resolvedErrorTags?.length) {
+      const cleared = await resolveErrorsByTags(res.resolvedErrorTags);
+      if (cleared > 0) showToast(`Пробел закрыт (${cleared})`);
+    }
+    if (res.learnerSignal) {
+      await updateLearnerProfile({
+        grammarLevel: res.learnerSignal.grammarLevel || state.meta.learnerProfile.grammarLevel,
+        vocabLevel: res.learnerSignal.vocabLevel || state.meta.learnerProfile.vocabLevel
+      });
+    }
+    await markEnglishToday();
+  } catch (err) {
+    state.pendingChatMsg = null;
+    if (!audioInput && !chatDrafts[feedKey]) chatDrafts[feedKey] = cleanText;
+    throw err;
+  } finally {
+    if (state.busy) {
+      state.busy = false;
+      notify();
+    }
+  }
 }
 
 async function handleAskSubmit(q) {

@@ -59,8 +59,43 @@ export function formatRelativeDate(ts) {
 
 export { speakEnglish, stopSpeaking } from '../services/tts.js';
 
-export function renderFixChip(msgId, correction, expanded) {
-  if (!correction) return '';
+export function formatRecTime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec || 0)));
+  const m = Math.floor(s / 60);
+  const rem = String(s % 60).padStart(2, '0');
+  return `${m}:${rem}`;
+}
+
+export function renderFixChip(msgId, correction, expanded, pronunciation = null) {
+  const hasPron = Boolean(pronunciation && (pronunciation.word || pronunciation.tipRu));
+  if (!correction && !hasPron) return '';
+
+  const pronWord = (pronunciation?.word || '').trim();
+  const pronTip = (pronunciation?.tipRu || '').trim();
+  const pronBlockHtml = hasPron ? `
+    <div class="fix-pron-box">
+      <div class="row-between" style="gap:8px;">
+        <div class="row gap-2 min-w-0">
+          <span class="dot dot-ice"></span>
+          <span style="font-size:12px; font-weight:600; color:var(--ice);">Произношение${pronWord ? ` · ${esc(pronWord)}` : ''}</span>
+        </div>
+        ${pronWord ? `<button type="button" class="btn-icon" style="width:24px;height:24px;flex-shrink:0;" data-action="speak-text" data-text="${esc(pronWord)}" aria-label="Озвучить">${ICONS.volume}</button>` : ''}
+      </div>
+      ${pronTip ? `<div class="muted" style="margin-top:3px; font-size:12px;">${esc(pronTip)}</div>` : ''}
+    </div>
+  ` : '';
+
+  if (!correction && hasPron) {
+    return `
+      <button class="fix-toggle" data-action="toggle-fix" data-id="${esc(msgId)}">
+        <span class="dot dot-ice"></span>
+        <span>Произношение${pronWord ? ` · ${esc(pronWord)}` : ''}</span>
+        <span class="cal-chevron${expanded ? '' : ' collapsed'}" style="display:inline-flex;">${ICONS.chevUp}</span>
+      </button>
+      ${expanded ? `<div class="glass fix-card fix-card-anim">${pronBlockHtml}</div>` : ''}
+    `;
+  }
+
   const label = correction.errorTag || 'Поправить 1 момент';
   const better = (correction.better || '').trim();
   return `
@@ -77,6 +112,7 @@ export function renderFixChip(msgId, correction, expanded) {
           ${better ? `<button class="btn-icon" style="width:26px;height:26px;flex-shrink:0;" data-action="speak-text" data-text="${esc(better)}" aria-label="Озвучить">${ICONS.volume}</button>` : ''}
         </div>
         ${correction.explanationRu ? `<div class="muted" style="margin-top:4px; font-size:12px;">${esc(correction.explanationRu)}</div>` : ''}
+        ${pronBlockHtml}
         <button type="button" class="fix-explain-btn" data-action="explain-fix" data-msg-id="${esc(msgId)}">Разобрать подробнее →</button>
       </div>
     ` : ''}

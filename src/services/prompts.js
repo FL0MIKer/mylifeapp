@@ -172,7 +172,7 @@ ${profileContext()}
 }
 
 // Шаг 4: один ход живого диалога в юните (ответ + оценка цели + вплетение прошлых слов + трекинг новых слов)
-export async function runUnitDialogueTurn(unitMeta, unitContent, history, userMessage, chatVocab = [], aiReinforceVocab = []) {
+export async function runUnitDialogueTurn(unitMeta, unitContent, history, userMessage, chatVocab = [], aiReinforceVocab = [], audioInput = null) {
   const unusedVocab = (chatVocab || []).filter((v) => v && v.en && !v.used);
   const vocabBlock = unusedVocab.length > 0
     ? `\nЦЕЛЕВЫЕ СЛОВА УЧЕНИКА В ЭТОМ ДИАЛОГЕ:\n${unusedVocab.map((v) => `- "${v.en}" (${v.ru})${v.isReview ? ' [повтор]' : ''}`).join('\n')}\nЕстественно создавай в разговоре живой повод, чтобы ученик мог употребить эти слова сам (не звучи как учебник и не перечисляй их в лоб).`
@@ -195,6 +195,13 @@ export async function runUnitDialogueTurn(unitMeta, unitContent, history, userMe
     ? `\nПОВТОР В ТВОЁМ ОТВЕТЕ (НЕНАВЯЗЧИВО):\nМожешь органично вплести **максимум ОДНО** из этих прошлых слов в свой "reply", но ТОЛЬКО если оно идеально ложится по смыслу (если не подходит — пропусти):\n${freshReinforce.map((v) => `- "${v.en}" (${v.ru})`).join('\n')}\nВсе остальные слова в ответе при этом обязательно оставляй простыми уровня A1–A2 (без скобок и переводов), чтобы ученик легко понял это слово из контекста.`
     : '';
 
+  const audioBlock = audioInput
+    ? `\nГОЛОСОВОЙ ВВОД (РЕАЛЬНАЯ АУДИОЗАПИСЬ УЧЕНИКА):
+- Ученик отвечает голосом. Прослушай именно аудиозапись (интонацию, ударения, произношение и реальные слова).
+- В поле "transcript" напиши чистую, аккуратную расшифровку того, что ученик сказал по-английски: УБЕРИ слова-паразиты и шум ("uh", "um", "er", "ну", "эм", запинки и ложные старты), но СОХРАНИ реальную грамматику и выбор слов ученика (не исправляй грамматику внутри transcript, чтобы правка в correction была честной!). Если запись пустая или неразборчивая — верни "transcript": "" и в "reply" дружелюбно попроси повторить.
+- В поле "pronunciation" верни null ИЛИ { "word": "конкретное слово или короткая фраза", "tipRu": "1 короткий практичный совет по произношению, ударению или интонации по-русски" }. Заполняй pronunciation ТОЛЬКО если реально слышна заметная ошибка в звуке/ударении или неестественная интонация вопроса (не придирайся к лёгкому акценту).`
+    : '';
+
   const systemInstruction = `Ты реальный, адекватный англоязычный собеседник (ровесник / друг / знакомый).
 Общайся естественно, коротко и по-человечески (1–2 живых предложения).
 
@@ -212,7 +219,7 @@ ${profileContext({ includeActiveVocab: false })}
 - Тема: Unit ${unitMeta.id} — ${unitMeta.title} (${unitContent.dialogue.grammarFocus})
 - Сценарий: ${unitContent.dialogue.scenario}
 - Цель ученика: ${unitContent.dialogue.goalLabel}
-- Естественно веди разговор так, чтобы у ученика был живой повод применить правило Unit ${unitMeta.id}.${vocabBlock}${reinforceBlock}
+- Естественно веди разговор так, чтобы у ученика был живой повод применить правило Unit ${unitMeta.id}.${vocabBlock}${reinforceBlock}${audioBlock}
 
 ПРАВИЛА ПРАВКИ И ЗАЧЁТА ЦЕЛИ (СБАЛАНСИРОВАННЫЙ РЕЖИМ):
 - Игнорируй мелкие опечатки (typo) и пунктуацию.
@@ -227,7 +234,12 @@ ${profileContext({ includeActiveVocab: false })}
 - ОБНОВЛЕНИЕ ОШИБОК (СТРОГО И ЧЕСТНО): добавляй тег в "resolvedErrorTags" ТОЛЬКО если ученик в этом сообщении на деле сам правильно применил именно ту конкретную конструкцию или слово из своего списка ошибок. НЕ списывай ошибки, которые вообще не встречались в этой фразе!
 
 Верни строго JSON:
-{
+{${audioInput ? `
+  "transcript": "чистая расшифровка речи ученика на английском без междометий и шума",
+  "pronunciation": null или {
+    "word": "конкретное слово или фраза на английском",
+    "tipRu": "1 короткий совет по произношению, ударению или интонации по-русски"
+  },` : ''}
   "usedUnitGrammar": true/false,
   "goalHit": true/false,
   "goalHits": 0 или 1 или 2,
@@ -248,12 +260,22 @@ ${profileContext({ includeActiveVocab: false })}
   }
 }`;
 
+  const lastUserTurn = audioInput
+    ? {
+        role: 'user',
+        parts: [
+          { inlineData: { mimeType: audioInput.mimeType, data: audioInput.base64 } },
+          { text: 'Прослушай голосовое сообщение ученика, аккуратно расшифруй без слов-паразитов и ответь строго в формате JSON.' }
+        ]
+      }
+    : { role: 'user', parts: [{ text: userMessage }] };
+
   const contents = [
     ...history.slice(-12).map((m) => ({
       role: m.role === 'user' ? 'user' : 'model',
       parts: [{ text: m.text }]
     })),
-    { role: 'user', parts: [{ text: userMessage }] }
+    lastUserTurn
   ];
 
   const res = await callGemini({

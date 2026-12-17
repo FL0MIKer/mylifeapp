@@ -1,7 +1,7 @@
 import { state, getUnitProgress, getUnitContent, getUnitVocab, getVocabByEn, getActiveChatVocab, isVocabSimilar } from '../state/store.js';
 import { getUnitMeta } from '../data/murphyRed.js';
 import { IRREGULAR_VERB_UNITS } from '../data/irregularVerbs.js';
-import { esc, headerAskBtnHtml, renderFixChip } from './utils.js';
+import { esc, headerAskBtnHtml, renderFixChip, formatRecTime } from './utils.js';
 import { ICONS } from './icons.js';
 
 const STEP_LABELS = ['Правило', 'Прогрев', 'Диалог'];
@@ -430,8 +430,11 @@ export function renderLessonView(opts = {}) {
             const expanded = Boolean(state.expandedFixes[m.id]);
             return `
               <div class="msg-wrap user${isNew ? ' msg-new-user' : ''}">
-                <div class="bubble bubble-user">${esc(m.text)}</div>
-                ${renderFixChip(m.id, m.correction, expanded)}
+                <div class="bubble bubble-user">
+                  ${m.isVoice ? `<div class="voice-meta">${ICONS.mic}<span class="tabular">${formatRecTime(m.durationSec || 0)}</span></div>` : ''}
+                  <div>${esc(m.text)}</div>
+                </div>
+                ${renderFixChip(m.id, m.correction, expanded, m.pronunciation)}
               </div>
             `;
           }).join('')}
@@ -477,18 +480,31 @@ export function renderLessonView(opts = {}) {
 
       <!-- Bottom Composer (Docked in Flex Column Above Keyboard) -->
       <div class="${composerCls}">
-        <form id="unitChatForm" class="composer-box">
-          <textarea
-            id="unitChatInput"
-            class="composer-input"
-            rows="1"
-            enterkeyhint="enter"
-            name="message"
-            data-draft-key="unit-${unitId}"
-            placeholder="Сообщение"
-          ></textarea>
-          <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">${ICONS.send}</button>
-        </form>
+        ${state.voiceRec?.active ? `
+          <div class="composer-box recording">
+            <button type="button" class="btn-icon mic-btn" data-action="cancel-voice" aria-label="Отменить запись">${ICONS.close}</button>
+            <div class="row gap-2 min-w-0" style="flex:1; padding:0 4px;">
+              <span class="rec-dot"></span>
+              <span id="voiceRecTimer" class="mono tabular" style="font-size:13.5px; font-weight:600; color:#fff;">${formatRecTime(state.voiceRec.sec || 0)}</span>
+              <span class="muted truncate" style="font-size:12.5px;">Говори по-английски…</span>
+            </div>
+            <button type="button" class="btn-primary send-btn" data-action="send-voice" aria-label="Отправить голосовое">${ICONS.send}</button>
+          </div>
+        ` : `
+          <form id="unitChatForm" class="composer-box">
+            <textarea
+              id="unitChatInput"
+              class="composer-input"
+              rows="1"
+              enterkeyhint="enter"
+              name="message"
+              data-draft-key="unit-${unitId}"
+              placeholder="Сообщение"
+            ></textarea>
+            <button type="button" class="btn-icon mic-btn" data-action="start-voice" ${state.busy ? 'disabled' : ''} aria-label="Ответить голосом">${ICONS.mic}</button>
+            <button type="submit" class="btn-primary send-btn" ${state.busy ? 'disabled' : ''} aria-label="Отправить">${ICONS.send}</button>
+          </form>
+        `}
       </div>
     </div>
   `;

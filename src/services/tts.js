@@ -45,7 +45,7 @@ function getAudioElement() {
  * Синхронно разблокирует мобильный <audio> и Web Audio внутри тапа пользователя,
  * чтобы воспроизведение работало даже после асинхронного fetch.
  */
-function unlockPlayback() {
+export function unlockPlayback() {
   try {
     const el = getAudioElement();
     if (el && !audioUnlocked) {
