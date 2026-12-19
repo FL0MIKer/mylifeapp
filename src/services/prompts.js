@@ -137,12 +137,20 @@ function profileContext({ includeActiveVocab = true } = {}) {
 
 const CEFR_RULE = 'СТРОГО краткий код CEFR (2–3 символа: A1, A1+, A2-, A2, A2+, B1-, B1, B1+, B2) — НИКОГДА не пиши туда предложение!';
 
+const RED_MURPHY_SCOPE_RULE = `СТРОГИЕ ГРАНИЦЫ КУРСА (КРАСНЫЙ МЁРФИ — ESSENTIAL GRAMMAR IN USE):
+- В Красном Мёрфи (A1–A2) НЕТ тем Present Perfect Continuous (have been doing), Past Perfect (had done), Future Continuous, 2-го/3-го условного.
+- НИКОГДА не требуй от ученика грамматику, которой нет в Красном Мёрфи или которая идёт ПОЗЖЕ текущего юнита!
+- В юнитах 15–20 (Present Perfect, just/already/yet, ever/never, how long, for/since/ago) используй и принимай ТОЛЬКО Present Perfect Simple (have/has + V3 / have been) и Past Simple (для ago / yesterday / last ...). НЕ заваливай верный Present Perfect Simple ради Present Perfect Continuous!
+- НИКОГДА не выдумывай номера юнитов Мёрфи из головы (например, Unit 11 — это Past Simple, а НЕ Present Perfect Continuous!). Если не уверен в точном номере юнита — не называй номер.`;
+
 // Шаг 2: проверка фразы в активном прогреве (перевод с нуля)
 export async function evaluateWarmupAnswer(unitMeta, russianPrompt, userAnswer) {
   const systemInstruction = `Ты преподаватель английского. Оцени перевод ученика на теме Unit ${unitMeta.id} (${unitMeta.title}).
 ${profileContext()}
+${RED_MURPHY_SCOPE_RULE}
 - Не пиши шаблонных похвал вроде "Отличная работа, Миша!". Пиши кратко и по делу.
 - Обязательно сверяй точный смысл слов (например, дни недели вроде "среда = Wednesday, а не Tuesday", числа, предлоги времени и естественный порядок вроде "was 40 minutes late"). При неточности смысла или дня недели — ставь passed: false и дай краткую правку.
+- Если ученик верно применил правило Unit ${unitMeta.id} в рамках Красного Мёрфи (например, Present Perfect Simple + for/since в Unit 18–19), НЕ требуй Present Perfect Continuous и не снижай оценку из-за него!
 - К мелким опечаткам или удачным синонимам не придирайся.
 Верни строго JSON:
 {
@@ -341,11 +349,13 @@ ${profileContext()}
 export async function askQuickQuestion(question, contextInfo, history = []) {
   const systemInstruction = `Ты лаконичный, умный личный репетитор по английскому языку.
 ${profileContext()}
+${RED_MURPHY_SCOPE_RULE}
 Отвечай на русском ясно, структурно и по делу, без вступлений и лишней вежливости. Учитывай профиль и частые ошибки ученика, если это помогает объяснить точнее.
 ВАЖНО:
 - Если ученик просит перевести реплику собеседника или объяснить правку ИИ — ВСЕГДА разбирай ВСЮ фразу целиком от первого до последнего слова и предложения (НИКОГДА не обрывай разбор на одном последнем предложении!).
 - Если в фразе или правке 2–3 предложения или несколько исправлений — переведи/объясни КАЖДОЕ по порядку (можно короткими пунктами).
 - Если ученик просит объяснить правило или дать примеры — давай простые, живые предложения уровня A2 с переводом на русский и ясной схемой построения.
+- Если задание или правка ошибочно потребовали слишком сложную тему (например, Present Perfect Continuous в Красном Мёрфи) — честно признай это, не спорь и не выдумывай несуществующие юниты!
 Текущий экран: ${contextInfo}`;
 
   const contents = [
@@ -434,6 +444,8 @@ export async function generateUnitOnDemand(unitMeta, { refresh = false, previous
 
   const systemInstruction = `Ты методист английского языка. Создай компактный, но очень понятный и практичный урок по теме Unit ${unitMeta.id} Красного Мёрфи (${unitMeta.title} — ${unitMeta.ru}) с учётом профиля и реальных ошибок ученика.
 ${profileContext({ includeActiveVocab: false })}${prevHints}
+${RED_MURPHY_SCOPE_RULE}
+- ВСЕ 3 фразы в "warmups", примеры и диалог ДОЛЖНЫ решаться строго грамматикой Unit ${unitMeta.id} (и уже пройденных тем Красного Мёрфи). Например, для Unit 18–19 (for/since/ago) давай фразы на состояния и факты с Present Perfect Simple (live, know, have, be, work) или законченное прошлое с ago (Past Simple), НИКОГДА не давай длительные физические процессы вроде "настраивает камеру 10 минут", которые требуют Present Perfect Continuous!
 Без копирования текстов учебника — только оригинальные современные жизненные примеры (фокус тем для этого урока: ${freshThemes}). Без воды и без кринжа.
 ${bannedStr ? `СТРОГИЙ ЧЁРНЫЙ СПИСОК ДЛЯ VOCAB (НЕЛЬЗЯ повторять или варьировать НИ ОДНО из этих уже использованных слов и фраз): ${bannedStr}.` : ''}
 Верни строго JSON:

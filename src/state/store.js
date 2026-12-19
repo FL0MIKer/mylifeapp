@@ -10,14 +10,14 @@ import {
 } from './history.js';
 
 export const DEFAULT_MODELS = [
-  'gemini-4-hydrogen',
-  'gemini-3.8-flash',
+  'gemini-4-helium',
   'gemini-3.5-flash-lite',
-  'gemini-3-flash-preview'
+  'gemini-3-flash-preview',
+  'gemini-4-hydrogen'
 ];
 
 export const DEFAULT_PROXY_URL = 'https://script.google.com/macros/s/AKfycbwt5-APcaqMc0CSqpvA3vVeOt6wok0NU73wm3agQAek64hzXso31M_lSmYQr-KuBTVrlA/exec';
-export const APP_VERSION = 'v48';
+export const APP_VERSION = 'v49';
 
 export function normalizeLevelCode(val, fallback = 'A2−') {
   const s = String(val || '').trim();
@@ -56,6 +56,7 @@ const DEFAULT_META = {
   weekAnchorType: 'upper', // 'upper' (верхняя) | 'lower' (нижняя)
   diagnosticDone: false,
   lessonStepsVersion: 3,
+  modelsVersion: 2,
   ttsVoice: 'Puck',
   learnerProfile: {
     grammarLevel: 'A2−',
@@ -168,18 +169,26 @@ export function showToast(message, kind = 'ok', duration = 2600) {
 export async function initStore() {
   const savedMeta = await idbGet('meta', 'main');
   const savedStepsVer = savedMeta ? Number(savedMeta.lessonStepsVersion || 0) : 3;
+  const savedModelsVer = savedMeta ? Number(savedMeta.modelsVersion || 0) : 2;
   if (savedMeta) {
+    let mergedModels = Array.isArray(savedMeta.models) && savedMeta.models.length
+      ? [...savedMeta.models]
+      : [...DEFAULT_MODELS];
+    let modelsMigrated = false;
+    if (savedModelsVer < 2) {
+      mergedModels = ['gemini-4-helium', ...mergedModels.filter((m) => m !== 'gemini-4-helium')];
+      modelsMigrated = true;
+    }
     state.meta = {
       ...structuredClone(DEFAULT_META),
       ...savedMeta,
+      modelsVersion: 2,
       apiKeys: [
         savedMeta.apiKeys?.[0] || '',
         savedMeta.apiKeys?.[1] || '',
         savedMeta.apiKeys?.[2] || ''
       ],
-      models: Array.isArray(savedMeta.models) && savedMeta.models.length
-        ? savedMeta.models
-        : [...DEFAULT_MODELS],
+      models: mergedModels,
       proxyUrl: typeof savedMeta.proxyUrl === 'string'
         ? savedMeta.proxyUrl
         : DEFAULT_PROXY_URL,
@@ -192,6 +201,7 @@ export async function initStore() {
       }
     };
     if (
+      modelsMigrated ||
       savedMeta.learnerProfile?.grammarLevel !== state.meta.learnerProfile.grammarLevel ||
       savedMeta.learnerProfile?.vocabLevel !== state.meta.learnerProfile.vocabLevel ||
       savedMeta.learnerProfile?.overallLevel !== state.meta.learnerProfile.overallLevel

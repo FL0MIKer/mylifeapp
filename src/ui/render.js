@@ -2051,11 +2051,11 @@ export function bindEvents() {
         }
         showToast('Загружаю модели…');
         const res = await testApiKey(firstKey, { checkGenerate: false });
-        const priority = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview'];
-        const nonChatRe = /(tts|image|audio|embedding|robotics|computer-use|veo|imagen|live|aqa|bison|gecko)/i;
+        const priority = ['gemini-4-helium', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-4-hydrogen'];
+        const nonChatRe = /(tts|image|audio|embedding|robotics|computer-use|veo|imagen|live|aqa|bison|gecko|transcribe|lyria|banana)/i;
         const textModels = res.models.filter((m) => !nonChatRe.test(m));
         const found = priority.filter((m) => textModels.includes(m));
-        const extra = textModels.filter((m) => !found.includes(m) && (m.includes('hydrogen') || m.includes('flash'))).slice(0, 3);
+        const extra = textModels.filter((m) => !found.includes(m) && (m.includes('helium') || m.includes('hydrogen') || m.includes('flash'))).slice(0, 3);
         const merged = [...found, ...extra];
         if (merged.length > 0) {
           clearCooldowns();

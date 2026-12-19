@@ -153,15 +153,16 @@ async function rawGenerate({ apiKey, model, systemInstruction, contents, jsonMod
 
 function orderModelsForTier(models, tier) {
   if (tier !== 'fast') return models;
-  // Fast tier (~2–3s replies): flash-lite (15 RPM, ~2.4s) & gemini-3-flash-preview (~2.0s) FIRST,
-  // avoiding slow thinking models (hydrogen / 3.8-flash stalls) unless fast models are unavailable.
+  // Fast tier (~2–3.5s replies): gemini-4-helium FIRST (fast + smart 4th-gen),
+  // then flash-lite & gemini-3-flash-preview, avoiding slow hydrogen stalls unless needed.
   const rank = (m) => {
     const s = m.toLowerCase();
-    if (s.includes('3.5-flash-lite') || s.includes('flash-lite')) return 0;
-    if (s.includes('3-flash')) return 1;
-    if (s.includes('flash') && !s.includes('3.8')) return 2;
-    if (s.includes('3.8-flash')) return 3;
-    return 4; // hydrogen / pro
+    if (s.includes('helium')) return 0;
+    if (s.includes('3.5-flash-lite') || s.includes('flash-lite')) return 1;
+    if (s.includes('3-flash')) return 2;
+    if (s.includes('flash') && !s.includes('3.8')) return 3;
+    if (s.includes('3.8-flash')) return 4;
+    return 5; // hydrogen / pro
   };
   return [...models].sort((a, b) => rank(a) - rank(b));
 }
